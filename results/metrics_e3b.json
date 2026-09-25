@@ -1,0 +1,91 @@
+{
+  "train_graph_stats": {
+    "graph": {
+      "nodes": 4,
+      "edges": 6,
+      "confirmed_edges": 6,
+      "good_edges": 6
+    },
+    "bank": 6
+  },
+  "modes": {
+    "novel_familiar/scratch": {
+      "succ": 0.0,
+      "n": 30,
+      "ci95": [
+        0.0,
+        0.114
+      ],
+      "mean_steps": 8.7
+    },
+    "novel_familiar/fixed_bank": {
+      "succ": 0.0,
+      "n": 30,
+      "ci95": [
+        0.0,
+        0.114
+      ],
+      "mean_steps": 9.9
+    },
+    "novel_familiar/frozen_graph": {
+      "succ": 0.7,
+      "n": 30,
+      "ci95": [
+        0.521,
+        0.833
+      ],
+      "mean_steps": 27.9
+    },
+    "novel_familiar/evolve_graph": {
+      "succ": 0.7,
+      "n": 30,
+      "ci95": [
+        0.521,
+        0.833
+      ],
+      "mean_steps": 27.9
+    },
+    "novel_unfamiliar/scratch": {
+      "succ": 0.0,
+      "n": 0,
+      "ci95": [
+        0.0,
+        0.0
+      ],
+      "mean_steps": 0.0
+    },
+    "novel_unfamiliar/fixed_bank": {
+      "succ": 0.0,
+      "n": 0,
+      "ci95": [
+        0.0,
+        0.0
+      ],
+      "mean_steps": 0.0
+    },
+    "novel_unfamiliar/frozen_graph": {
+      "succ": 0.0,
+      "n": 0,
+      "ci95": [
+        0.0,
+        0.0
+      ],
+      "mean_steps": 0.0
+    },
+    "novel_unfamiliar/evolve_graph": {
+      "succ": 0.0,
+      "n": 0,
+      "ci95": [
+        0.0,
+        0.0
+      ],
+      "mean_steps": 0.0
+    }
+  },
+  "final_graph_stats": {
+    "nodes": 4,
+    "edges": 6,
+    "confirmed_edges": 6,
+    "good_edges": 6
+  }
+}

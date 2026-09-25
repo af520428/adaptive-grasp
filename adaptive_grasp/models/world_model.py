@@ -1,0 +1,208 @@
+# -*- coding: utf-8 -*-
+"""集成局部世界模型：指令运动视为已知，仅学习不确定的物体动力学 + 事件概率。
+
+输出头（夹爪由控制器指令驱动，属已知量，不预测）：
+  回归: Δ[ox, oy]                              —— 物体位移（跟随动力学）
+  分类: [p_grasp, p_gcollide, p_ocollide, p_arrive] —— 事件概率
+
+用途：
+  1) 对候选路径做想象推演 → 预测成功率/代价（预测验证选路）
+  2) 输出逐段风险 = 集成分歧（认知不确定性）+ 预测失败率 → 驱动自适应插点
+  3) 预测-观测偏差 → 执行期在线校验与局部恢复
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import List
+
+import numpy as np
+
+from ..envs.grasp2d import Grasp2DEnv, Task, task_state_features
+from .mlp import MLP
+
+N_REG, N_CLS = 2, 4
+
+
+@dataclass
+class Transition:
+    prev_state: np.ndarray  # (5,) [gx,gy,ox,oy,hold]
+    act: np.ndarray         # (2,)
+    next_state: np.ndarray  # (5,)
+    events: np.ndarray      # (4,) [grasp, gcoll, ocoll, arrive]
+    _feat: np.ndarray = None  # (15,) 采集时算好的关系化特征
+
+
+def collect_transitions(env: Grasp2DEnv, n_episodes=120, horizon=220,
+                        seed=0, mix_scripted=True) -> List[Transition]:
+    """在真环境中收集 (特征, 动作, 下一状态, 事件) 训练数据。
+
+    混合随机游走 + 朝目标/物体的脚本动作，保证世界模型见过各阶段。
+    """
+    rng = np.random.default_rng(seed)
+    env.reset()
+    trans: List[Transition] = []
+
+    def record(a, s):
+        feat = task_state_features(env.task, s)
+        res = env.step(a)
+        s2 = res.obs
+        ev = np.zeros(4)
+        ev[0] = float(res.info.get("grasp_attempt_p") is not None and s2[4] > 0.5)
+        ev[1] = float(res.info.get("fail_reason") == "gripper_collision")
+        ev[2] = float(res.info.get("fail_reason") == "object_collision")
+        ev[3] = float(res.success)
+        trans.append(Transition(s.copy(), a, s2.copy(), ev, _feat=feat))
+        return s2, res
+
+    # 定向抓取尝试：从 8 个方向接近物体（干净的 p_grasp 监督信号）
+    for ep in range(max(6, n_episodes // 4)):
+        env.reset()
+        s = env.state()
+        ang = 2 * np.pi * ep / 8
+        for t in range(horizon // 2):
+            wp = np.asarray(env.obj) - 0.35 * np.array([np.cos(ang), np.sin(ang)])
+            d = wp - s[:2]
+            n = np.linalg.norm(d)
+            a = d / max(n, 1e-9) * env.MAX_STEP if n > 1e-9 else np.zeros(2)
+            s, res = record(a, s)
+            if res.done:
+                break
+    for ep in range(n_episodes):
+        env.reset()
+        s = env.state()
+        scripted = rng.random() < 0.5  # 一半轨迹做「接近→抓→搬运→停留」脚本
+        for t in range(horizon):
+            near_tgt = scripted and (
+                (s[4] < 0.5 and np.linalg.norm(s[:2] - env.obj) < 0.05) or
+                (s[4] > 0.5 and np.linalg.norm(s[2:4] - np.asarray(env.task.goal)) < 0.10))
+            if near_tgt:
+                a = np.zeros(2)  # 终点沉降行为入分布
+            elif rng.random() < (0.2 if scripted else 0.55):
+                a = rng.normal(0, env.MAX_STEP * 0.7, 2)
+            else:
+                tgt = env.obj if (s[4] < 0.5 or rng.random() < 0.5) else np.asarray(env.task.goal)
+                d = np.asarray(tgt) - s[:2]
+                n = np.linalg.norm(d)
+                a = d / max(n, 1e-9) * env.MAX_STEP * rng.uniform(0.6, 1.0)
+            feat = task_state_features(env.task, s)
+            res = env.step(a)
+            s2 = res.obs
+            ev = np.zeros(4)
+            ev[0] = float(res.info.get("grasp_attempt_p") is not None and s2[4] > 0.5)
+            ev[1] = float(res.info.get("fail_reason") == "gripper_collision")
+            ev[2] = float(res.info.get("fail_reason") == "object_collision")
+            ev[3] = float(res.success)
+            trans.append(Transition(s.copy(), a, s2.copy(), ev, _feat=feat))
+            s = s2
+            if res.done:
+                break
+    return trans
+
+
+class WorldModelEnsemble:
+    """K 个成员投票；分歧=认知不确定性=高风险信号。"""
+
+    def __init__(self, n_members=4, feat_dim=15, hidden=64, seed=0):
+        self.members = [MLP(feat_dim + 2, N_REG, N_CLS, hidden=hidden, seed=seed + i)
+                        for i in range(n_members)]
+        self.feat_dim = feat_dim
+
+    # ---------- 训练 ----------
+    def train(self, trans: List[Transition], epochs=250, lr=1e-3, verbose=False):
+        x = np.stack([np.concatenate([t._feat, t.act]) for t in trans])
+        y_reg = np.stack([(t.next_state[2:4] - t.prev_state[2:4]) / Grasp2DEnv.MAX_STEP for t in trans])  # 归一化，平衡损失量级
+        y_cls = np.stack([t.events for t in trans])
+        losses = [m.train(x, y_reg, y_cls, epochs=epochs, lr=lr, verbose=verbose)
+                  for m in self.members]
+        return float(np.mean(losses))
+
+    # ---------- 单步预测 ----------
+    def predict_step(self, task: Task, s: np.ndarray, a: np.ndarray):
+        """返回 (物体位移 dobj(2,), 事件概率(4,), 成员事件概率)。夹爪运动为指令已知量。"""
+        feat = task_state_features(task, s)
+        x = np.concatenate([feat, a])[None, :]
+        ds, ps = [], []
+        for m in self.members:
+            d, p = m.predict(x)
+            ds.append(d[0]); ps.append(p[0])
+        return np.clip(np.mean(ds, 0), -1.2, 1.2) * Grasp2DEnv.MAX_STEP, np.mean(ps, 0), np.stack(ps)
+
+    # ---------- 想象推演 ----------
+    def roll_out(self, task: Task, waypoints: np.ndarray, s0: np.ndarray,
+                 max_steps=400, deterministic=True):
+        """沿稀疏路标点序列想象执行，返回预测轨迹、逐段风险与总体成功概率。
+
+        success = P(抓到) * Π(1-逐步危险) * P(到达)；
+        逐段风险 = 段内失败概率 + 0.5*集成分歧（认知不确定性）。
+        """
+        env = Grasp2DEnv(task)  # 仅借用常量，不 step
+        s = s0.copy()
+        traj = [s.copy()]
+        seg_risk, seg_len = [], []
+        cur_fail = 0.0
+        p_grasp_so_far = 0.0
+        grasped = False           # 想象中一旦进入抓取半径即提交（期望概率单独累计）
+        wi, step_in_seg, fail_in_seg, agree_in_seg, total_steps = 0, 0, 0.0, 0.0, 0
+        while wi < len(waypoints) and total_steps < max_steps:
+            tgt = np.asarray(waypoints[wi], float)
+            d = tgt - s[:2]
+            dist = np.linalg.norm(d)
+            if dist < 0.01:  # 到达当前路标点，结算该段
+                seg_risk.append(min(1.0, fail_in_seg + agree_in_seg))
+                seg_len.append(max(step_in_seg, 1))
+                wi += 1
+                step_in_seg, fail_in_seg, agree_in_seg = 0, 0.0, 0.0
+                continue
+            a = d / max(dist, 1e-9) * min(dist, env.MAX_STEP)
+            if not deterministic:
+                a = a + np.random.default_rng(1000 + total_steps).normal(0, 0.004, 2)
+            dobj, probs, all_p = self.predict_step(task, s, a)
+            p_grasp, p_gcol, p_ocol, p_arr = probs
+            spread = float(np.std(all_p[:, 0] + all_p[:, 2]))
+            g_new = s[:2] + a                      # 夹爪：指令积分（已知）
+            if not grasped and np.linalg.norm(g_new - s[2:4]) < env.GRASP_R:
+                p_grasp_so_far = 1.0 - (1.0 - p_grasp_so_far) * (1.0 - p_grasp)
+                grasped = True
+            hazard = min(p_gcol + (p_ocol if grasped else 0.0), 1.0)
+            cur_fail = 1.0 - (1.0 - cur_fail) * (1.0 - hazard)
+            fail_in_seg = 1.0 - (1.0 - fail_in_seg) * (1.0 - hazard)  # 复合累积
+            agree_in_seg = max(agree_in_seg, 0.5 * spread)
+            o_new = s[2:4] + (dobj if grasped else np.zeros(2))  # 物体：模型预测
+            s = np.array([*g_new, *o_new, 1.0 if grasped else 0.0])
+            if not np.all(np.isfinite(s)) or np.abs(s[:4]).max() > 3.0:
+                cur_fail = 1.0  # 想象发散 = 预测不可信 = 高风险
+                break
+            traj.append(s.copy())
+            step_in_seg += 1
+            total_steps += 1
+        if step_in_seg > 0:
+            seg_risk.append(min(1.0, fail_in_seg + agree_in_seg))
+            seg_len.append(step_in_seg)
+
+        # 终点沉降：夹爪停住，让物体（一阶滞后）收敛到夹爪，再评估到达
+        if grasped and cur_fail < 1.0:
+            for _ in range(12):
+                dobj, _, _ = self.predict_step(task, s, np.zeros(2))
+                s[2:4] = s[2:4] + dobj
+
+        final_obj = traj[-1][2:4] if not grasped else s[2:4]
+        if not np.all(np.isfinite(final_obj)) or np.abs(final_obj).max() > 3.0:
+            return {"traj": np.array(traj), "success": 0.0, "fail_accum": 1.0,
+                    "p_grasp": float(p_grasp_so_far), "p_arrive": 0.0,
+                    "seg_risk": np.array(seg_risk + [1.0]), "seg_len": np.array(seg_len),
+                    "cost": float(sum(np.linalg.norm(np.asarray(w1) - np.asarray(w0))
+                                      for w0, w1 in zip(waypoints[:-1], waypoints[1:])))}
+        dist_goal = np.linalg.norm(final_obj - np.asarray(task.goal))
+        p_arrive = float(np.clip(np.exp(-max(dist_goal - env.GOAL_R, 0.0) / 0.05), 0.0, 1.0))
+        success = (1.0 - cur_fail) * p_grasp_so_far * p_arrive
+        return {
+            "traj": np.array(traj),
+            "success": float(success),
+            "fail_accum": float(cur_fail),
+            "p_grasp": float(p_grasp_so_far),
+            "p_arrive": p_arrive,
+            "seg_risk": np.array(seg_risk),
+            "seg_len": np.array(seg_len),
+            "cost": float(sum(np.linalg.norm(np.asarray(w1) - np.asarray(w0))
+                              for w0, w1 in zip(waypoints[:-1], waypoints[1:]))),
+        }
