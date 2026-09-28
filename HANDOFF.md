@@ -31,7 +31,9 @@
 3. **E2**：adaptive 0.90 ≈ fixed_sparse 0.87（配对未检验）> fixed_dense 0.57；
    只主张门控避盲，密度经济主张已撤销（13.13 vs 12.67）。
 4. **E1**：pairwise 0.70，MAE 0.38→0.30，oracle 差距 224/232。
-5. E2b 扰动恢复无显著优势（0.82 vs 0.83，n=60；影子区 +0.05 n.s.，待 n=250）。
+5. **E2b 扰动恢复已定论转正（2026-09-28）**：配对 1500/组，adaptive 0.846 vs
+   fixed 0.760，McNemar p<1e-4 显著（+0.086）。复现：
+   `python -m adaptive_grasp.experiments.e2b_disturbance`。
 
 ## 已完成：E3 核心缺陷修复（2026-09-28）
 
@@ -56,20 +58,25 @@ max pred < 0.05 → WM 无区分度，改按"blk=0 优先 → 最小净空裕度
 familiar 四模式 0.83、E2、E1、E3b 0.70 全部无回归。unfamiliar 经验 0.33 按用户决定
 **接受为已知边界**（WM 密度不可条件化；升级 WM 列为未来工作）。
 
+## 已完成：E2b n=250 定论（2026-09-28）
+
+配对设计（同 seed 同 kicks）+ 精确 McNemar：adaptive 0.846 vs fixed 0.760，
+独赢 215:86，p<1e-4，**显著 +0.086**——机制主张②首次拿到显著正结果；
+与 E2 静态场景"无差异"互补成"风险门控：静态省、扰动赢"的完整叙事。
+结果文件 `results/metrics_e2b.json`。
+
 ## 下一步（按序）
 
-1. E2b n=250 定论：`adaptive_grasp/experiments/e2b_disturbance.py` 改 n_seeds；
-   评估改配对检验（McNemar），替代独立 CI 对比；
-2. 方法学欠账：E1 的"真实成功率"用 follow_path 测而最终执行用 AdaptiveExecutor——
+1. 方法学欠账：E1 的"真实成功率"用 follow_path 测而最终执行用 AdaptiveExecutor——
    补 WM-rollout vs 真实执行一致性验证；
-3. 可选：SandboxAdapter 对接 `D:\Arvix` MuJoCo 沙箱（venv：`D:\Arvix\.venv\Scripts\python.exe`，
+2. 可选：SandboxAdapter 对接 `D:\Arvix` MuJoCo 沙箱（venv：`D:\Arvix\.venv\Scripts\python.exe`，
    mujoco 3.12 + torch 2.13；M2 的 `run_episode`/`_goto`/`heights_from_rest` 可复用）；
-4. 可选（未来工作级）：WM 密度条件特征（+障碍数/平均净空、扩容重训，E3b pickle 需重做）
+3. 可选（未来工作级）：WM 密度条件特征（+障碍数/平均净空、扩容重训，E3b pickle 需重做）
    ——若做成，unfamiliar 经验 0.33 的边界可能被推后，论文加分项；
-5. 全部落定后写论文（用户已定：不投 arXiv，只完成论文）。主体素材：E3b 判决实验
+4. 全部落定后写论文（用户已定：不投 arXiv，只完成论文）。主体素材：E3b 判决实验
    （0 vs 0.70）+ E3 三轮"归因→修复→复跑"闭环（0.27→0.83、0.53→0.83、0.77→0.97）
-   + E2 门控避盲 + E1 排序有效性；边界刻画：unfamiliar 经验 0.33（WM 坍缩机制，
-   含朴素扩分布负结果）、E2b 扰动恢复不显著。
+   + **E2b 显著恢复增益（+0.086，McNemar p<1e-4）** + E2 门控避盲 + E1 排序有效性；
+   边界刻画：unfamiliar 经验 0.33（WM 坍缩机制，含朴素扩分布负结果）。
    已定搁置项：不引入 Jev（商业黑盒，仅 related work 可提 System One/Two 叙事）。
 
 ## 关键命令与环境

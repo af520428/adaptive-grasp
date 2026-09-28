@@ -1,0 +1,29 @@
+{
+  "n_per_group": 1500,
+  "n_tasks": 6,
+  "n_seeds_per_task": 250,
+  "protocol": "paired seeds+kicks; McNemar exact; Wilson95",
+  "adaptive": {
+    "succ": 0.846,
+    "ci95": [
+      0.827,
+      0.863
+    ],
+    "mean_steps": 25.0
+  },
+  "fixed_sparse": {
+    "succ": 0.76,
+    "ci95": [
+      0.738,
+      0.781
+    ],
+    "mean_steps": 21.1
+  },
+  "paired": {
+    "b_adaptive_only": 215,
+    "c_fixed_only": 86,
+    "mcnemar_p": 0.0,
+    "significant_0.05": true
+  },
+  "adaptive_replan_rate_per_ep": 0.6
+}

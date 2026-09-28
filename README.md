@@ -55,7 +55,12 @@ adaptive_grasp/
 - **E3b 密封墙（两轮修复+选择器重设计后均无回归）**：scratch 0.00、fixed_bank 0.00、
   frozen/evolve **0.70 [0.52,0.83]**——仍是经验机制最强证据。
   坍缩回退在墙场景生效方式=缺口穿越是唯一 blk=0 路线，必选它，逻辑自洽。
-- **E2b 扰动恢复**：无显著优势（0.82 vs 0.83，n=60；影子区 +0.05 n.s.，待 n=250）。
+- **E2b 扰动恢复（n=250 定论，2026-09-28 转正）**：配对 1500/组，影子区踢动下
+  adaptive **0.846 [0.827,0.863]** vs fixed_sparse **0.760 [0.738,0.781]**，
+  McNemar 精确检验 p<1e-4（独赢 215 vs 86）→ **自适应显著占优 +0.086**。
+  与 E2（静态场景无差异）合成完整叙事：风险门控在静态省而无功、扰动下兑现恢复力。
+  复现：`python -m adaptive_grasp.experiments.e2b_disturbance`（~10min，
+  → `results/metrics_e2b.json`）。
 
 ## E3b 硬场景判决实验（密封墙 + 窄缺口，`envs/hard_layouts.py`）——已突破
 
