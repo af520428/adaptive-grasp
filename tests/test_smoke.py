@@ -48,6 +48,9 @@ def main():
     g.compile(tasks[0], best["waypoints"], True, 100.0)
     assert g.stats()["edges"] >= 1
     qc = g.query(tasks[1])
+    # 结构不变量：图搜索带抓取阶段约束，候选必须路过物体邻域（d<0.16）
+    for c in qc:
+        assert np.min(np.linalg.norm(c.waypoints - np.array(tasks[1].obj), axis=1)) < 0.16
     g.write_back(tasks[1], qc[0].waypoints if qc else best["waypoints"], True, 50.0)
 
     # 6) 四模式 agent 都能出计划

@@ -238,13 +238,13 @@
         "mean_steps": 21.9
       },
       "novel_familiar/evolve_graph": {
-        "succ": 0.5333333333333333,
+        "succ": 0.8333333333333334,
         "n": 30,
         "ci95": [
-          0.361,
-          0.698
+          0.664,
+          0.927
         ],
-        "mean_steps": 23.2
+        "mean_steps": 21.9
       },
       "novel_unfamiliar/scratch": {
         "succ": 0.7666666666666667,
@@ -291,7 +291,7 @@
     }
   },
   "meta": {
-    "wall_time_s": 82.6,
+    "wall_time_s": 84.2,
     "quick": false,
     "mc_per_candidate": 25,
     "seeds_per_cell": 5,

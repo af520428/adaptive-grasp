@@ -258,27 +258,31 @@ class SkillGraph:
         gpos = {k: p for k, p in gpos.items() if p is not None}
         if "S" not in gpos or "G" not in gpos:
             return []
-        # Dijkstra（代价 = 几何距离 * 风险因子 + 段代价）
-        dist, prev = {"S": 0.0}, {}
-        pq = [(0.0, "S")]
+        # Dijkstra（代价 = 几何距离 * 风险因子 + 段代价），但带任务结构约束：
+        # 状态=(锚点, 阶段)，阶段 0=抓取前 / 1=已抓取，途经 O_* 锚点翻转到 1，
+        # 终点必须取 (G,1)。写回膨胀出的 S→G 捷径边无法再构造绕过物体的"贪近路"
+        # 候选（evolve 回归 trace：10→41 条边后 Dijkstra 选中必死捷径）。
+        dist, prev = {("S", 0): 0.0}, {}
+        pq = [(0.0, "S", 0)]
         while pq:
-            d0, u = heapq.heappop(pq)
-            if d0 > dist.get(u, 1e18) + 1e-12:
+            d0, u, ph = heapq.heappop(pq)
+            if d0 > dist.get((u, ph), 1e18) + 1e-12:
                 continue
             for v, e in adj.get(u, []):
                 if v not in gpos:
                     continue
+                ph2 = 1 if (ph == 1 or v.startswith("O_")) else 0
                 geo = np.linalg.norm(gpos[u] - gpos[v])
                 risk = 1.0 + 1.5 * (1.0 - e.succ_rate)
                 c = d0 + geo * risk + 0.15 * e.mean_cost
-                if c < dist.get(v, 1e18) - 1e-12:
-                    dist[v] = c
-                    prev[v] = (u, e)
-                    heapq.heappush(pq, (c, v))
-        if "G" not in dist:
+                if c < dist.get((v, ph2), 1e18) - 1e-12:
+                    dist[(v, ph2)] = c
+                    prev[(v, ph2)] = ((u, ph), e)
+                    heapq.heappush(pq, (c, v, ph2))
+        if ("G", 1) not in dist:
             return []
         # 回溯
-        chain, cur = [], "G"
+        chain, cur = [], ("G", 1)
         while cur in prev:
             chain.append(prev[cur])
             cur = prev[cur][0]
