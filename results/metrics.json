@@ -247,13 +247,13 @@
         "mean_steps": 21.9
       },
       "novel_unfamiliar/scratch": {
-        "succ": 0.7666666666666667,
+        "succ": 0.9666666666666667,
         "n": 30,
         "ci95": [
-          0.591,
-          0.882
+          0.833,
+          0.994
         ],
-        "mean_steps": 26.0
+        "mean_steps": 31.0
       },
       "novel_unfamiliar/fixed_bank": {
         "succ": 0.3333333333333333,
@@ -262,7 +262,7 @@
           0.192,
           0.512
         ],
-        "mean_steps": 10.7
+        "mean_steps": 12.6
       },
       "novel_unfamiliar/frozen_graph": {
         "succ": 0.3333333333333333,
@@ -271,7 +271,7 @@
           0.192,
           0.512
         ],
-        "mean_steps": 10.0
+        "mean_steps": 11.5
       },
       "novel_unfamiliar/evolve_graph": {
         "succ": 0.3333333333333333,
@@ -280,7 +280,7 @@
           0.192,
           0.512
         ],
-        "mean_steps": 10.0
+        "mean_steps": 11.5
       }
     },
     "final_graph_stats": {
@@ -291,7 +291,7 @@
     }
   },
   "meta": {
-    "wall_time_s": 102.3,
+    "wall_time_s": 116.0,
     "quick": false,
     "mc_per_candidate": 25,
     "seeds_per_cell": 5,

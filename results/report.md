@@ -18,7 +18,7 @@
 | 任务集 | scratch | fixed_bank(对齐) | frozen_graph | evolve_graph |
 |---|---|---|---|---|
 | novel_familiar | 0.83 [0.66,0.93] | 0.83 [0.66,0.93] | 0.83 [0.66,0.93] | 0.83 [0.66,0.93] |
-| novel_unfamiliar | 0.77 [0.59,0.88] | 0.33 [0.19,0.51] | 0.33 [0.19,0.51] | 0.33 [0.19,0.51] |
+| novel_unfamiliar | 0.97 [0.83,0.99] | 0.33 [0.19,0.51] | 0.33 [0.19,0.51] | 0.33 [0.19,0.51] |
 
 - 技能图：学习期 {'graph': {'nodes': 8, 'edges': 10, 'confirmed_edges': 10, 'good_edges': 10}, 'bank': 5} → 演化后 {'nodes': 8, 'edges': 10, 'confirmed_edges': 10, 'good_edges': 10}
 > fixed_bank 与其他方法使用同一几何修复通道（装备对齐），唯一差异是结构不可改写。

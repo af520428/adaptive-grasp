@@ -3,6 +3,14 @@
 
 分数 = w_s * 预测成功率 - w_c * 归一化代价 - w_r * 平均段风险；
 同时输出逐段风险曲线，供执行期自适应插点使用。
+
+选择器分层（E3/E3b 归因史）：
+  · 结构门：两阶段任务候选必须路过物体邻域，绕物体者出局（E3 归因②）；
+  · 常规模式：WM 预测有区分度（max pred ≥ COLLAPSE_EPS）→ 概率打分 + 零预测悬崖；
+  · 坍缩回退：全体 pred≈0（如未见过的障碍密度，WM 失去区分度）时**不信 WM**，
+    按几何安全排序：无碰撞段优先 → 最小净空裕度大者优先 → 代价小者优先。
+    旧版在坍缩场用加性门槛掷骰子（trace_unfamiliar 实锤：pred=0.023 噪声
+    压过全零好路、经验候选挑中贴墙死路），此处用物理量替代伪信号。
 """
 from __future__ import annotations
 
@@ -10,11 +18,29 @@ from typing import List
 
 import numpy as np
 
-from ..envs.grasp2d import Task
+from ..envs.grasp2d import Grasp2DEnv, Task
 from ..models.world_model import WorldModelEnsemble
 from .candidates import Candidate, _seg_blocked
 
 W_SUCCESS, W_COST, W_RISK = 1.0, 0.35, 0.5
+COLLAPSE_EPS = 0.05     # max pred 低于此值 → 判定 WM 无区分度，启用几何安全回退
+OBJ_VISIT_R = 0.16      # 与 skill_graph 锚点邻域一致
+
+
+def path_safety(task: Task, wp) -> float:
+    """路径沿线到障碍表面的最小净空裕度（已扣物体半径）。越大越安全。"""
+    pts = np.asarray(wp, float)
+    if not task.obstacles or len(pts) < 2:
+        return 1.0
+    worst = 1e9
+    for (cx, cy, r) in task.obstacles:
+        c = np.array([cx, cy], float)
+        for p0, p1 in zip(pts[:-1], pts[1:]):
+            d = p1 - p0
+            L2 = float(d @ d)
+            t = 0.0 if L2 < 1e-12 else float(np.clip(((c - p0) @ d) / L2, 0.0, 1.0))
+            worst = min(worst, float(np.linalg.norm(p0 + t * d - c)) - r)
+    return worst - Grasp2DEnv.OBJ_R
 
 
 def score_candidates(wm: WorldModelEnsemble, task: Task, cands: List[Candidate],
@@ -29,33 +55,41 @@ def score_candidates(wm: WorldModelEnsemble, task: Task, cands: List[Candidate],
         score = (W_SUCCESS * r["success"]
                  - W_COST * r["cost"] / cmax
                  - W_RISK * float(np.mean(r["seg_risk"]))
-                 - 2.0 * n_blk)   # 几何可行性硬门槛（WM 全零平票时决定性）
+                 - 2.0 * n_blk)   # 几何可行性硬门槛（常规模式平票时决定性）
         outs.append({
             "name": c.name,
             "waypoints": c.waypoints,
             "score": float(score),
             "pred_success": r["success"],
             "pred_cost": r["cost"],
+            "n_blk": n_blk,
             "seg_risk": r["seg_risk"],
             "pred_traj": r["traj"],
         })
-    # 结构门：两阶段抓取任务的路点必须经过物体邻域（否则抓取事件永不触发）。
-    # WM 对绕过物体的路径判 success=0 是对的，但上面的加性几何门槛会把
-    # "干净但必死"的候选顶到首位压过"贴障但可行"的候选（E3 归因②）。
+    # 结构门：有合规候选在场时，不路过物体的候选出局
     obj = np.asarray(task.obj, float)
-    visits = [float(np.min(np.linalg.norm(np.asarray(r["waypoints"], float) - obj, axis=1)))
-              < 0.16 for r in outs]
-    if any(visits):
-        for o, v in zip(outs, visits):
-            if not v:
-                o["score"] -= 100.0
-    # 零预测门：WM 判 success≈0 的候选，只要场上存在 pred>0.02 的候选就垫底。
-    # pred 量程被压缩（E1: Platt a=0.215），微小 pred 差距会被 cost/risk 项淹没，
-    # 导致"必死"候选压过"pred 低但可行"的候选（E3 trace task5: pred=0.000 实跑 0/5）。
-    if any(o["pred_success"] > 0.02 for o in outs):
-        for o in outs:
-            if o["pred_success"] <= 0.02:
-                o["score"] -= 50.0
+    visits = [float(np.min(np.linalg.norm(np.asarray(o["waypoints"], float) - obj, axis=1)))
+              < OBJ_VISIT_R for o in outs]
+    struct_pen = [0.0 if v else -1000.0 for v in visits]
+
+    preds = [o["pred_success"] for o in outs]
+    if max(preds) < COLLAPSE_EPS:
+        # WM 坍缩 → 几何安全回退（净空裕度截到 ±0.5m 当次序分，不翻转主序）
+        for o, sp in zip(outs, struct_pen):
+            sv = float(np.clip(path_safety(task, o["waypoints"]), -0.5, 0.5))
+            o["score"] = (sp + (50.0 if o["n_blk"] == 0 else 0.0)
+                          + 10.0 * sv - 5.0 * o["pred_cost"] / cmax)
+        o_mode = "safety_fallback"
+    else:
+        # 零预测悬崖：WM 判 ≈0 的候选不配靠次要项翻身（E3 trace task5 实锤）
+        if any(p > 0.02 for p in preds):
+            struct_pen = [sp - (50.0 if p <= 0.02 else 0.0)
+                          for sp, p in zip(struct_pen, preds)]
+        for o, sp in zip(outs, struct_pen):
+            o["score"] += sp
+        o_mode = "pred"
+    for o in outs:
+        o["sel_mode"] = o_mode
     outs.sort(key=lambda x: -x["score"])
     return outs
 
