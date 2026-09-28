@@ -9,48 +9,51 @@
 环境：`adaptive_grasp/envs/grasp2d.py`（接近→抓取→搬运两阶段，含遮挡抓取/碰撞/噪声）。
 四个对照模式：scratch / fixed_bank / frozen_graph / evolve_graph（`agent.py`）。
 
-## 已证实结论（当前代码复跑核对 2026-09-25，带 Wilson95，勿夸大勿缩小）
+## 已证实结论（2026-09-28 E3 修复后复跑，带 Wilson95，勿夸大勿缩小）
 
-1. **E3b 密封墙判决（最强正结果）**：scratch 0.00、fixed_bank 0.00、
-   技能图 0.70 [0.52,0.83]（n=30）——「现算」在窄缺口墙彻底失效，经验图靠
-   缺口锚定再落地 + fine 边距(0.12)修复打通。复现：`python run_e3b.py`。
-2. **E2**：adaptive 0.90 ≈ fixed_sparse 0.87（配对样本，未做配对检验）
-   > fixed_dense 0.57。只主张「门控避开盲目加密的失败模式」；
-   **密度经济主张已撤销**（adaptive 路点 13.13 ≥ dense 12.67）。
-3. **E1**：WM pairwise 排序 0.70，校准 MAE 0.38→0.30，选中候选拿到 oracle 的 224/232。
-4. **E3 常规场景为负结果（已归因，见下）**：graph 0.27/0.33 << scratch 0.83/0.93。
-   旧文档「技能图 0.57-0.60 > 固定骨架」**不可复现，已撤销**（旧 run 无版本存档，
-   git 基线 b0aff74 起才可控）。
-5. **演化机制未生效**：evolve≡frozen 逐格相同，图写回零增长（9→9、6→6）。
-6. E2b 扰动恢复无显著优势（0.82 vs 0.83，n=60；影子区 +0.05 n.s.，待 n=250）。
+1. **E3b 密封墙判决（最强正结果，修复后无回归）**：scratch 0.00、fixed_bank 0.00、
+   技能图 frozen/evolve 0.70 [0.52,0.83]（n=30）。复现：`python run_e3b.py`。
+2. **E3 常规场景（缺陷修复后）**：familiar scratch=fixed_bank=frozen_graph 0.83、
+   evolve 0.53；unfamiliar scratch 0.77、经验三模式 0.33。
+   归因→修复闭环已完成（旧 0.27 由编译退化+门控反噬造成，见 README「E3 归因与修复」）；
+   **遗留三个开放问题**（= 当前活跃任务，按序）：
+   a. **evolve<frozen（0.53 vs 0.83）**：写回为负贡献，首要嫌疑=`compile`
+      "采用最新模式"用执行噪声覆盖验证过的干净边模式——演化机制立项第一刀，
+      修不好则论文降级"自进化"主张；
+   b. **unfamiliar 经验卡 0.33**：经验系候选过全部门控却物理失败并压住 scratch
+      可行候选；与墙上 0.70 构成"经验何时该信"边界问题（论文适用边界章节素材）；
+   c. **零预测门副作用**：scratch unfamiliar 0.93→0.77，pred 压缩量程下绝对阈值
+      0.02 不可靠，"不可信预测下的选择"需重设计（校准概率/相对序/按来源分域）。
+3. **E2**：adaptive 0.90 ≈ fixed_sparse 0.87（配对未检验）> fixed_dense 0.57；
+   只主张门控避盲，密度经济主张已撤销（13.13 vs 12.67）。
+4. **E1**：pairwise 0.70，MAE 0.38→0.30，oracle 差距 224/232。
+5. E2b 扰动恢复无显著优势（0.82 vs 0.83，n=60；影子区 +0.05 n.s.，待 n=250）。
 
-## 当前活跃任务：修 E3 两个确诊缺陷 → 复跑
+## 已完成：E3 核心缺陷修复（2026-09-28）
 
-`trace_e3_graph.py`（python trace_e3_graph.py，~4min）归因结论：
-
-1. **编译丢抓取结构**：训练轨迹采样+DP 后锚点序列退化为 S→G 直连边（无落点在
-   物体邻域 d<0.16 内），`graph.query` 返回不经过物体的 [start,goal] 路径，
-   真实执行 0/30 全 executor_timeout。修：compile/采样必须保证 O 锚点存在。
-2. **selector `-2.0×blocked` 加性硬门槛推翻 WM 正确判断**：WM 给必死图候选
-   pred=0.000（正确），但干净必死（score≈-0.35）压过 1 段贴障的正确候选（≈-2.35）。
-   修：blocked 改乘性门（或先过滤再按 pred 排）+ 图候选补"必经物体"校验。
-3. 小 bug：`query` 候选名 `graph:S>S` 实为单条 S→G 边（names 只记边 u）。
+① `compile` 物体锚点保护（缺 d<0.16 邻域点时按最近轨迹点方向插入 0.12 偏移 O 锚点）；
+② `selector` 结构门（必经物体）+ 零预测门（pred≤0.02 且场上有 pred>0.02 者垫底）；
+③ `query` 命名修复。效果：familiar frozen 0.27→0.83=scratch，图候选实测 11/15，
+E3b 0.70 无回归。三处修复的动机数据都写在 README「E3 归因与修复」。
 
 ## 下一步（按序）
 
-1. 修上面 ①② → `python -m tests.test_smoke` → 复跑 `trace_e3_graph.py` 与
-   `python -m adaptive_grasp.experiments.run_all`，检验 graph ≥ scratch；
-   同时确认 E3b 修复过程没有回归（`python run_e3b.py` 应仍 0.70+）；
-2. 演化写回零增长独立立项（锚点粒度 vs 新结构发现），否则"自进化"不能作为主张；
+1. **解剖 evolve<frozen**（0.53 vs 0.83）：对照 frozen 逐步 trace 写回后哪些边模式被
+   覆盖、Dijkstra 是否改选。首要嫌疑=`compile` 的"采用最新模式"（skill_graph.py 边
+   更新处）。修好则"演化"才能进论文主张，修不好就诚实降级；
+2. **unfamiliar 经验 0.33 与零预测门 0.93→0.77** 一起归因：这两个都是"WM 压缩量程下
+   的门控/排序设计"问题——候选方案：选择改用校准概率+配对 MC 验证、或按候选来源
+   （scratch/graph/bank）分域设阈；
 3. E2b n=250 定论：`adaptive_grasp/experiments/e2b_disturbance.py` 改 n_seeds；
    评估改配对检验（McNemar），替代独立 CI 对比；
-4. 已知方法学欠账：E1 的"真实成功率"用 follow_path 测而最终执行用
-   AdaptiveExecutor——补一条 WM-rollout vs 真实执行的一致性验证；
+4. 方法学欠账：E1 的"真实成功率"用 follow_path 测而最终执行用 AdaptiveExecutor——
+   补 WM-rollout vs 真实执行一致性验证；
 5. 可选：SandboxAdapter 对接 `D:\Arvix` MuJoCo 沙箱（venv：`D:\Arvix\.venv\Scripts\python.exe`，
    mujoco 3.12 + torch 2.13；M2 的 `run_episode`/`_goto`/`heights_from_rest` 可复用）；
-6. 全部落定后写论文（用户已定：不投 arXiv，只完成论文；框架 = 机制设计 + 可证伪评估）。
-   主体素材建议：E3b 判决实验（0 vs 0.70）+ E2 门控避盲 + E1 排序有效性；
-   负结果 = E3 常规场景与演化零增长（修复成功则转正）+ E2b 扰动恢复边界。
+6. 全部落定后写论文（用户已定：不投 arXiv，只完成论文）。主体素材：E3b 判决实验
+   （0 vs 0.70）+ E3 缺陷归因-修复闭环（0.27→0.83）+ E2 门控避盲 + E1 排序有效性；
+   边界刻画：unfamiliar 0.33、evolve 回归（或修复结果）、E2b 扰动恢复不显著。
+   已定搁置项：不引入 Jev（商业黑盒，仅 related work 可提 System One/Two 叙事）。
 
 ## 关键命令与环境
 

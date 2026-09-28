@@ -202,10 +202,10 @@
   "E3_transfer": {
     "train_graph_stats": {
       "graph": {
-        "nodes": 7,
-        "edges": 9,
-        "confirmed_edges": 9,
-        "good_edges": 9
+        "nodes": 8,
+        "edges": 10,
+        "confirmed_edges": 10,
+        "good_edges": 10
       },
       "bank": 5
     },
@@ -220,49 +220,49 @@
         "mean_steps": 22.3
       },
       "novel_familiar/fixed_bank": {
-        "succ": 0.43333333333333335,
+        "succ": 0.8333333333333334,
         "n": 30,
         "ci95": [
-          0.274,
-          0.608
+          0.664,
+          0.927
         ],
-        "mean_steps": 16.5
+        "mean_steps": 22.3
       },
       "novel_familiar/frozen_graph": {
-        "succ": 0.26666666666666666,
+        "succ": 0.8333333333333334,
         "n": 30,
         "ci95": [
-          0.142,
-          0.444
+          0.664,
+          0.927
         ],
-        "mean_steps": 12.4
+        "mean_steps": 21.9
       },
       "novel_familiar/evolve_graph": {
-        "succ": 0.26666666666666666,
+        "succ": 0.5333333333333333,
         "n": 30,
         "ci95": [
-          0.142,
-          0.444
+          0.361,
+          0.698
         ],
-        "mean_steps": 12.4
+        "mean_steps": 23.2
       },
       "novel_unfamiliar/scratch": {
-        "succ": 0.9333333333333333,
+        "succ": 0.7666666666666667,
         "n": 30,
         "ci95": [
-          0.787,
-          0.982
+          0.591,
+          0.882
         ],
-        "mean_steps": 29.5
+        "mean_steps": 26.0
       },
       "novel_unfamiliar/fixed_bank": {
-        "succ": 0.5,
+        "succ": 0.3333333333333333,
         "n": 30,
         "ci95": [
-          0.332,
-          0.668
+          0.192,
+          0.512
         ],
-        "mean_steps": 14.1
+        "mean_steps": 10.7
       },
       "novel_unfamiliar/frozen_graph": {
         "succ": 0.3333333333333333,
@@ -271,7 +271,7 @@
           0.192,
           0.512
         ],
-        "mean_steps": 13.7
+        "mean_steps": 10.0
       },
       "novel_unfamiliar/evolve_graph": {
         "succ": 0.3333333333333333,
@@ -280,18 +280,18 @@
           0.192,
           0.512
         ],
-        "mean_steps": 13.8
+        "mean_steps": 10.0
       }
     },
     "final_graph_stats": {
-      "nodes": 7,
-      "edges": 9,
-      "confirmed_edges": 9,
-      "good_edges": 9
+      "nodes": 8,
+      "edges": 10,
+      "confirmed_edges": 10,
+      "good_edges": 10
     }
   },
   "meta": {
-    "wall_time_s": 86.3,
+    "wall_time_s": 82.6,
     "quick": false,
     "mc_per_candidate": 25,
     "seeds_per_cell": 5,

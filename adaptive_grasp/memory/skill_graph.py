@@ -128,6 +128,14 @@ class SkillGraph:
         wp = [np.asarray(w, float) for w in np.asarray(waypoints)]
         if len(wp) < 2:
             return []
+        # 抓取结构保护：执行轨迹采样+DP 可能抹掉物体近旁折点，使图退化为
+        # 绕过物体的 S→G 死路边（E3 归因①）。编译前保证存在 O 邻域锚点。
+        d_obj_all = [float(np.linalg.norm(w - np.asarray(task.obj))) for w in wp]
+        jd = int(np.argmin(d_obj_all))
+        if d_obj_all[jd] >= 0.16:
+            side = wp[jd] - np.asarray(task.obj)
+            side = side / max(np.linalg.norm(side), 1e-9)
+            wp.insert(jd + 1, np.asarray(task.obj) + 0.12 * side)
         keys = [anchor_key(task, w, start, goal)[0] for w in wp]
         # 相邻重复 key 合并成锚点序列，并记录每个锚点首次出现的 wp 下标
         seq, first_idx = [keys[0]], [0]
@@ -278,7 +286,7 @@ class SkillGraph:
         # 拼装路标点：锚点 + 边模式（弦坐标 → 新任务弦坐标）
         frame = chord_frame(task.start, task.goal)
         wp = [task.start]
-        names = [c[0] for c in chain]
+        names = [e.v for (_, e) in chain]   # 边链终点序列（u 恒等于上一边的 v）
         for (_, e) in chain:
             for (x, y) in (e.pattern if e.pattern.size else []):
                 wp.append(from_chord(frame, x, y))

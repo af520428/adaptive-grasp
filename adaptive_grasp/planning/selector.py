@@ -39,7 +39,24 @@ def score_candidates(wm: WorldModelEnsemble, task: Task, cands: List[Candidate],
             "seg_risk": r["seg_risk"],
             "pred_traj": r["traj"],
         })
-    outs.sort(key=lambda o: -o["score"])
+    # 结构门：两阶段抓取任务的路点必须经过物体邻域（否则抓取事件永不触发）。
+    # WM 对绕过物体的路径判 success=0 是对的，但上面的加性几何门槛会把
+    # "干净但必死"的候选顶到首位压过"贴障但可行"的候选（E3 归因②）。
+    obj = np.asarray(task.obj, float)
+    visits = [float(np.min(np.linalg.norm(np.asarray(r["waypoints"], float) - obj, axis=1)))
+              < 0.16 for r in outs]
+    if any(visits):
+        for o, v in zip(outs, visits):
+            if not v:
+                o["score"] -= 100.0
+    # 零预测门：WM 判 success≈0 的候选，只要场上存在 pred>0.02 的候选就垫底。
+    # pred 量程被压缩（E1: Platt a=0.215），微小 pred 差距会被 cost/risk 项淹没，
+    # 导致"必死"候选压过"pred 低但可行"的候选（E3 trace task5: pred=0.000 实跑 0/5）。
+    if any(o["pred_success"] > 0.02 for o in outs):
+        for o in outs:
+            if o["pred_success"] <= 0.02:
+                o["score"] -= 50.0
+    outs.sort(key=lambda x: -x["score"])
     return outs
 
 
