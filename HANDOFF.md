@@ -65,17 +65,26 @@ familiar 四模式 0.83、E2、E1、E3b 0.70 全部无回归。unfamiliar 经验
 与 E2 静态场景"无差异"互补成"风险门控：静态省、扰动赢"的完整叙事。
 结果文件 `results/metrics_e2b.json`。
 
+## 已完成：E4 一致性验证（2026-09-29，方法学欠账清零）
+
+`experiments/e4_consistency.py`：36 候选 × AdaptiveExecutor MC15 为 ground truth。
+发现：①WM 想象推演**系统性悲观**（pred≈0.01→真实 0.34），机理=推演不模拟执行器
+插点/重规划自救；②序信息保留（Spearman 0.57，pairwise 0.59，弱于 follow_path 口径
+的 0.70）；③执行器口径 Platt 重校准 MAE 0.40→0.28（a=0.32 拉伸，"压缩但单调"）；
+④选中候选 0.844 vs oracle 0.922。论文口径改写：E1 的"预测验证有效"需限定为
+**"排序方向正确但幅值保守，需按执行器口径校准"**。产物：
+`results/metrics_e4.json`、`fig_e4_consistency.png`。
+
 ## 下一步（按序）
 
-1. 方法学欠账：E1 的"真实成功率"用 follow_path 测而最终执行用 AdaptiveExecutor——
-   补 WM-rollout vs 真实执行一致性验证；
-2. 可选：SandboxAdapter 对接 `D:\Arvix` MuJoCo 沙箱（venv：`D:\Arvix\.venv\Scripts\python.exe`，
+1. 可选：SandboxAdapter 对接 `D:\Arvix` MuJoCo 沙箱（venv：`D:\Arvix\.venv\Scripts\python.exe`，
    mujoco 3.12 + torch 2.13；M2 的 `run_episode`/`_goto`/`heights_from_rest` 可复用）；
-3. 可选（未来工作级）：WM 密度条件特征（+障碍数/平均净空、扩容重训，E3b pickle 需重做）
+2. 可选（未来工作级）：WM 密度条件特征（+障碍数/平均净空、扩容重训，E3b pickle 需重做）
    ——若做成，unfamiliar 经验 0.33 的边界可能被推后，论文加分项；
-4. 全部落定后写论文（用户已定：不投 arXiv，只完成论文）。主体素材：E3b 判决实验
+3. **全部 2D 层任务已清零 → 可以开写论文**。主体素材：E3b 判决实验
    （0 vs 0.70）+ E3 三轮"归因→修复→复跑"闭环（0.27→0.83、0.53→0.83、0.77→0.97）
-   + **E2b 显著恢复增益（+0.086，McNemar p<1e-4）** + E2 门控避盲 + E1 排序有效性；
+   + E2b 显著恢复增益（+0.086，McNemar p<1e-4）+ E2 门控避盲
+   + E1/E4 预测验证有效性（含执行器口径的保守性与可校准性）；
    边界刻画：unfamiliar 经验 0.33（WM 坍缩机制，含朴素扩分布负结果）。
    已定搁置项：不引入 Jev（商业黑盒，仅 related work 可提 System One/Two 叙事）。
 
