@@ -291,7 +291,7 @@
     }
   },
   "meta": {
-    "wall_time_s": 84.2,
+    "wall_time_s": 102.3,
     "quick": false,
     "mc_per_candidate": 25,
     "seeds_per_cell": 5,

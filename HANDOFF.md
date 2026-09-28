@@ -17,12 +17,18 @@
    对照 trace 30 episode 零分歧）；unfamiliar scratch 0.77、经验三模式 0.33。
    归因→修复闭环已完成两轮（旧 0.27=编译退化+门控反噬；evolve 0.53=写回膨胀出
    S→G 捷径边被距离 Dijkstra 选中，见 README「E3 归因与修复」）；
-   **剩余两个开放问题**（= 当前活跃任务，按序）：
-   a. **unfamiliar 经验卡 0.33**：经验系候选过全部门控却物理失败并压住 scratch
-      可行候选；与墙上 0.70 构成"经验何时该信"边界——先归因 trace 分辨是 bug
-      （疑 WM 对未见墙体风险感知不足）还是真理论边界（论文适用边界章节素材）；
-   b. **零预测门副作用**：scratch unfamiliar 0.93→0.77，pred 压缩量程下绝对阈值
-      0.02 不可靠，"不可信预测下的选择"需重设计（校准概率/相对序/按来源分域）。
+   **剩余问题状态**（2026-09-28 unfamiliar 归因后）：
+   a. **unfamiliar 0.33——根因已定位**：WM 在 3 障碍环境对全体候选预测坍缩≈0
+      （15 维最近障碍特征无法条件化密度），选择退化为掷骰子→经验候选撞墙
+      （frozen 8/30 vs scratch 18/30，几乎全 gripper_collision）。
+      **已尝试并回退的修法**：1~4 障碍布局混入 WM 训练——稠密碰撞样本抬高全局
+      危险先验，熟悉场景也坍缩（E3 0.83→0.00，E1 pairwise 0.48），负结果留档于
+      trace_unfamiliar.py 文档字符串。治本路线=密度条件特征+模型扩容/事件流均衡
+      （较大工程），或暂时接受为已知边界（墙场景 WM 有区分度，故 E3b 不受影响）；
+   b. **零预测门**：在全零坍缩环境放大噪声（trace_unfamiliar task1 实锤：0.023
+      恰过阈值压死全零好路，scratch 也被拖 0/5；熟悉场景 scratch 0.93→0.77）。
+      候选设计：相对 margin、按来源分域、或坍缩检测（max pred<ε 时回退纯几何
+      净空排序）。
 3. **E2**：adaptive 0.90 ≈ fixed_sparse 0.87（配对未检验）> fixed_dense 0.57；
    只主张门控避盲，密度经济主张已撤销（13.13 vs 12.67）。
 4. **E1**：pairwise 0.70，MAE 0.38→0.30，oracle 差距 224/232。
@@ -45,9 +51,12 @@ E3b 0.70 无回归。三处修复的动机数据都写在 README「E3 归因与�
 
 ## 下一步（按序）
 
-1. **unfamiliar 经验 0.33 与零预测门 0.93→0.77** 一起归因：这两个都是"WM 压缩量程下
-   的门控/排序设计"问题——候选方案：选择改用校准概率+配对 MC 验证、或按候选来源
-   （scratch/graph/bank）分域设阈；先 trace 分辨 bug vs 理论边界；
+1. **零预测门重设计**（问题 b，改动小、先做）：坍缩检测——当场上 max pred < ε
+   时视为 WM 无信息，回退"几何净空最大优先"排序、禁用 -50 悬崖；改后复跑
+   trace_unfamiliar/run_all，验证 scratch-unfamiliar 回到 0.9x 且 familiar 不退；
+2. **unfamiliar 决策点**（问题 a，二选一，问用户取向）：做 WM 密度条件特征
+   （+障碍数/平均净空等维、扩容重训，E3b pickle 需重做）或接受 0.33 为已知边界
+   写入论文适用条件章节；
 2. E2b n=250 定论：`adaptive_grasp/experiments/e2b_disturbance.py` 改 n_seeds；
    评估改配对检验（McNemar），替代独立 CI 对比；
 3. 方法学欠账：E1 的"真实成功率"用 follow_path 测而最终执行用 AdaptiveExecutor——
