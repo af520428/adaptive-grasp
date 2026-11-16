@@ -113,6 +113,32 @@ class Edge:
     def mean_cost(self):
         return self.cost_sum / self.n if self.n else 0.0
 
+    # ---- EmbodiedRSI 式 Beta 后验：把边当作"此技能段在此几何下可行"的假设 ----
+    @property
+    def beta_ab(self):
+        return 1.0 + self.succ, 1.0 + self.n - self.succ   # Beta(1,1) 先验
+
+    @property
+    def beta_mean(self):
+        a, b = self.beta_ab
+        return a / (a + b)
+
+    @property
+    def beta_var(self):
+        a, b = self.beta_ab
+        return a * b / ((a + b) ** 2 * (a + b + 1))
+
+    @property
+    def voi(self):
+        """一次匹配试验的期望后验方差缩减（Value of Information）。"""
+        a, b = self.beta_ab
+        p = a / (a + b)
+
+        def var(aa, bb):
+            return aa * bb / ((aa + bb) ** 2 * (aa + bb + 1))
+
+        return self.beta_var - (p * var(a + 1, b) + (1 - p) * var(a, b + 1))
+
 
 @dataclass
 class SkillGraph:
@@ -243,8 +269,11 @@ class SkillGraph:
             return repair_waypoints(task, wp, fine=True)
         return wp
 
-    def query(self, task: Task, min_succ=0.45) -> List[Candidate]:
-        """图搜索：再落地 → 成功率加权最短路 → 候选路标点序列。"""
+    def query(self, task: Task, min_succ=0.45, k=1) -> List[Candidate]:
+        """图搜索：再落地 → 成功率加权最短路 → 候选路标点序列。
+
+        k>1 时用边惩罚迭代抽多条不同路径（演化图的经验广度进入候选池）。
+        """
         if not self.edges:
             return []
         adj: Dict[str, List[Tuple[str, Edge]]] = {}
@@ -254,57 +283,65 @@ class SkillGraph:
                 continue  # 演化选择压力：失败结构不参与新规划
             adj.setdefault(u, []).append((v, e))
             nodes.update([u, v])
-        gpos = {k: self.ground(k, task) for k in nodes}
-        gpos = {k: p for k, p in gpos.items() if p is not None}
+        gpos = {k0: self.ground(k0, task) for k0 in nodes}
+        gpos = {k0: p for k0, p in gpos.items() if p is not None}
         if "S" not in gpos or "G" not in gpos:
             return []
         # Dijkstra（代价 = 几何距离 * 风险因子 + 段代价），但带任务结构约束：
         # 状态=(锚点, 阶段)，阶段 0=抓取前 / 1=已抓取，途经 O_* 锚点翻转到 1，
         # 终点必须取 (G,1)。写回膨胀出的 S→G 捷径边无法再构造绕过物体的"贪近路"
         # 候选（evolve 回归 trace：10→41 条边后 Dijkstra 选中必死捷径）。
-        dist, prev = {("S", 0): 0.0}, {}
-        pq = [(0.0, "S", 0)]
-        while pq:
-            d0, u, ph = heapq.heappop(pq)
-            if d0 > dist.get((u, ph), 1e18) + 1e-12:
-                continue
-            for v, e in adj.get(u, []):
-                if v not in gpos:
-                    continue
-                ph2 = 1 if (ph == 1 or v.startswith("O_")) else 0
-                geo = np.linalg.norm(gpos[u] - gpos[v])
-                risk = 1.0 + 1.5 * (1.0 - e.succ_rate)
-                c = d0 + geo * risk + 0.15 * e.mean_cost
-                if c < dist.get((v, ph2), 1e18) - 1e-12:
-                    dist[(v, ph2)] = c
-                    prev[(v, ph2)] = ((u, ph), e)
-                    heapq.heappush(pq, (c, v, ph2))
-        if ("G", 1) not in dist:
-            return []
-        # 回溯
-        chain, cur = [], ("G", 1)
-        while cur in prev:
-            chain.append(prev[cur])
-            cur = prev[cur][0]
-        chain.reverse()
-        # 拼装路标点：锚点 + 边模式（弦坐标 → 新任务弦坐标）
+        out, seen, penalty = [], set(), {}
         frame = chord_frame(task.start, task.goal)
-        wp = [task.start]
-        names = [e.v for (_, e) in chain]   # 边链终点序列（u 恒等于上一边的 v）
-        for (_, e) in chain:
-            for (x, y) in (e.pattern if e.pattern.size else []):
-                wp.append(from_chord(frame, x, y))
-            v = e.v
-            pv = gpos.get(v)
-            if pv is None:
-                pv = task.goal
-            wp.append(pv)
-        wp = [np.asarray(w, float) for w in wp]
-        arr = douglas_peucker(np.array(wp), eps=0.03) if len(wp) > 2 else np.array(wp)
-        arr = repair_waypoints(task, arr)
-        arr = self._rewrite_blocked_segments(task, arr)  # 缺口重写必须在修复之后（权威）
-        name = "graph:" + ">".join(["S"] + names)
-        return [Candidate(arr, name, {"graph_path": names})]
+        for _ in range(k):
+            dist, prev = {("S", 0): 0.0}, {}
+            pq = [(0.0, "S", 0)]
+            while pq:
+                d0, u, ph = heapq.heappop(pq)
+                if d0 > dist.get((u, ph), 1e18) + 1e-12:
+                    continue
+                for v, e in adj.get(u, []):
+                    if v not in gpos:
+                        continue
+                    ph2 = 1 if (ph == 1 or v.startswith("O_")) else 0
+                    geo = np.linalg.norm(gpos[u] - gpos[v])
+                    risk = 1.0 + 1.5 * (1.0 - e.succ_rate)
+                    c = d0 + geo * risk * (1.0 + penalty.get((u, v), 0.0)) \
+                        + 0.15 * e.mean_cost
+                    if c < dist.get((v, ph2), 1e18) - 1e-12:
+                        dist[(v, ph2)] = c
+                        prev[(v, ph2)] = ((u, ph), e)
+                        heapq.heappush(pq, (c, v, ph2))
+            if ("G", 1) not in dist:
+                break
+            # 回溯
+            chain, cur = [], ("G", 1)
+            while cur in prev:
+                chain.append(prev[cur])
+                cur = prev[cur][0]
+            chain.reverse()
+            names = tuple(e.v for (_, e) in chain)
+            if names in seen:
+                break
+            seen.add(names)
+            # 拼装路标点：锚点 + 边模式（弦坐标 → 新任务弦坐标）
+            wp = [task.start]
+            for (_, e) in chain:
+                for (x, y) in (e.pattern if e.pattern.size else []):
+                    wp.append(from_chord(frame, x, y))
+                pv = gpos.get(e.v)
+                if pv is None:
+                    pv = task.goal
+                wp.append(pv)
+            wp = [np.asarray(w, float) for w in wp]
+            arr = douglas_peucker(np.array(wp), eps=0.03) if len(wp) > 2 else np.array(wp)
+            arr = repair_waypoints(task, arr)
+            arr = self._rewrite_blocked_segments(task, arr)  # 缺口重写必须在修复之后（权威）
+            name = "graph:" + ">".join(["S"] + list(names))
+            out.append(Candidate(arr, name, {"graph_path": list(names)}))
+            for (_, e) in chain:
+                penalty[(e.u, e.v)] = penalty.get((e.u, e.v), 0.0) + 0.8
+        return out
 
     # ---------- 演化：变异生成 + 写回 ----------
     def mutate_candidates(self, task: Task, n_samples=6, seed=0) -> List[Candidate]:
@@ -332,6 +369,36 @@ class SkillGraph:
     def write_back(self, task: Task, waypoints: np.ndarray, success: bool, cost: float = 0.0):
         """执行结局写回（自进化）：统计更新或新增边。"""
         self.compile(task, waypoints, success, cost)
+
+    # ---------- VOI 主动试探（EmbodiedRSI 式：假设驱动的经验获取） ----------
+    def probe_targets(self, task: Task, k=3, prefer=None) -> List[Tuple[float, str, str, Edge]]:
+        """按 单位代价期望信息增益 排序可落地的不确定边，返回 (voi/(geo+0.1), u, v, e)。
+
+        prefer 给定时只在当前图路径用到的边里选（决策相关试验：试验结局会改变规划）。
+        """
+        out = []
+        for (u, v), e in self.edges.items():
+            if u == "S" and v == "G":
+                continue                      # 绕过物体的捷径不值得试探
+            if prefer is not None and (u, v) not in prefer:
+                continue
+            pu, pv = self.ground(u, task), self.ground(v, task)
+            if pu is None or pv is None:
+                continue
+            geo = float(np.linalg.norm(np.asarray(pv) - np.asarray(pu)))
+            if geo < 0.03:
+                continue
+            out.append((e.voi / (geo + 0.1), u, v, e))
+        out.sort(key=lambda t: -t[0])
+        return out[:k]
+
+    def probe_edge(self, u: str, v: str, success: bool, cost: float = 0.0):
+        """匹配试验结局写回：成功/失败都更新该边的 Beta 后验（失败也是信息）。"""
+        e = self.edges.get((u, v))
+        if e is not None:
+            e.n += 1
+            e.succ += int(bool(success))
+            e.cost_sum += float(cost)
 
     # ---------- 统计 ----------
     def stats(self):

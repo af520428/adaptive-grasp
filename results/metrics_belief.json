@@ -1,0 +1,171 @@
+{
+  "belief_dim": 32,
+  "cells": {
+    "novel_unfamiliar/frozen_graph": {
+      "succ": 0.7,
+      "n": 30,
+      "ci95": [
+        0.521,
+        0.833
+      ],
+      "mean_steps": 22.5,
+      "n_adaptations": 4,
+      "adapt_log": [
+        {
+          "task": 0,
+          "ep": 0,
+          "loss_before": 1.0344,
+          "loss_after": 0.2513,
+          "pred_after": 0.06
+        },
+        {
+          "task": 1,
+          "ep": 1,
+          "loss_before": 1.2457,
+          "loss_after": 0.1926,
+          "pred_after": 0.203
+        },
+        {
+          "task": 3,
+          "ep": 0,
+          "loss_before": 1.1129,
+          "loss_after": 0.2069,
+          "pred_after": 0.052
+        },
+        {
+          "task": 5,
+          "ep": 0,
+          "loss_before": 1.3225,
+          "loss_after": 0.2357,
+          "pred_after": 0.22
+        }
+      ]
+    },
+    "novel_unfamiliar/evolve_graph": {
+      "succ": 0.7,
+      "n": 30,
+      "ci95": [
+        0.521,
+        0.833
+      ],
+      "mean_steps": 22.5,
+      "n_adaptations": 4,
+      "adapt_log": [
+        {
+          "task": 0,
+          "ep": 0,
+          "loss_before": 1.0344,
+          "loss_after": 0.2513,
+          "pred_after": 0.06
+        },
+        {
+          "task": 1,
+          "ep": 1,
+          "loss_before": 1.2457,
+          "loss_after": 0.1926,
+          "pred_after": 0.203
+        },
+        {
+          "task": 3,
+          "ep": 0,
+          "loss_before": 1.1129,
+          "loss_after": 0.2069,
+          "pred_after": 0.052
+        },
+        {
+          "task": 5,
+          "ep": 0,
+          "loss_before": 1.3225,
+          "loss_after": 0.2357,
+          "pred_after": 0.22
+        }
+      ]
+    },
+    "novel_unfamiliar/scratch": {
+      "succ": 0.9333333333333333,
+      "n": 30,
+      "ci95": [
+        0.787,
+        0.982
+      ],
+      "mean_steps": 27.7,
+      "n_adaptations": 4,
+      "adapt_log": [
+        {
+          "task": 0,
+          "ep": 0,
+          "loss_before": 1.0344,
+          "loss_after": 0.2513,
+          "pred_after": 0.06
+        },
+        {
+          "task": 1,
+          "ep": 1,
+          "loss_before": 1.2457,
+          "loss_after": 0.1926,
+          "pred_after": 0.203
+        },
+        {
+          "task": 3,
+          "ep": 0,
+          "loss_before": 1.1129,
+          "loss_after": 0.2069,
+          "pred_after": 0.132
+        },
+        {
+          "task": 5,
+          "ep": 0,
+          "loss_before": 1.3225,
+          "loss_after": 0.2357,
+          "pred_after": 0.179
+        }
+      ]
+    },
+    "novel_familiar/frozen_graph": {
+      "succ": 0.8333333333333334,
+      "n": 30,
+      "ci95": [
+        0.664,
+        0.927
+      ],
+      "mean_steps": 21.9,
+      "n_adaptations": 0,
+      "adapt_log": []
+    },
+    "novel_familiar/evolve_graph": {
+      "succ": 0.8333333333333334,
+      "n": 30,
+      "ci95": [
+        0.664,
+        0.927
+      ],
+      "mean_steps": 21.9,
+      "n_adaptations": 0,
+      "adapt_log": []
+    },
+    "novel_familiar/scratch": {
+      "succ": 0.8333333333333334,
+      "n": 30,
+      "ci95": [
+        0.664,
+        0.927
+      ],
+      "mean_steps": 21.7,
+      "n_adaptations": 1,
+      "adapt_log": [
+        {
+          "task": 5,
+          "ep": 0,
+          "loss_before": 0.4778,
+          "loss_after": 0.128,
+          "pred_after": 0.203
+        }
+      ]
+    }
+  },
+  "meta": {
+    "wall_time_s": 148.8,
+    "protocol": "5 seeds x 6 tasks, seed0=500, collapse-triggered path-probe TTT (2 feasible paths, 200 Adam steps lr=1e-2)",
+    "baseline": "trace_unfamiliar_baseline.txt: frozen 8/30, scratch 24/30"
+  }
+}

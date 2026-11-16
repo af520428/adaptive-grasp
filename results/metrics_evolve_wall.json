@@ -1,0 +1,111 @@
+{
+  "train_graph_stats": {
+    "nodes": 4,
+    "edges": 6,
+    "confirmed_edges": 6,
+    "good_edges": 6
+  },
+  "modes": {
+    "frozen_graph": {
+      "per_task_succ": [
+        1.0,
+        1.0,
+        0.6666666666666666,
+        0.6666666666666666,
+        0.6666666666666666,
+        1.0,
+        1.0,
+        1.0,
+        0.6666666666666666,
+        0.6666666666666666,
+        1.0,
+        1.0
+      ],
+      "first_half": {
+        "succ": 0.8333333333333334,
+        "n": 18,
+        "ci95": [
+          0.608,
+          0.942
+        ]
+      },
+      "second_half": {
+        "succ": 0.8888888888888888,
+        "n": 18,
+        "ci95": [
+          0.672,
+          0.969
+        ]
+      },
+      "overall": {
+        "succ": 0.8611111111111112,
+        "n": 36,
+        "ci95": [
+          0.713,
+          0.939
+        ]
+      },
+      "final_graph_stats": {
+        "nodes": 4,
+        "edges": 6,
+        "confirmed_edges": 6,
+        "good_edges": 6
+      },
+      "n_probes": 0,
+      "mean_steps": 26.6
+    },
+    "evolve_graph": {
+      "per_task_succ": [
+        1.0,
+        1.0,
+        0.6666666666666666,
+        0.6666666666666666,
+        0.6666666666666666,
+        1.0,
+        1.0,
+        1.0,
+        0.6666666666666666,
+        0.6666666666666666,
+        1.0,
+        1.0
+      ],
+      "first_half": {
+        "succ": 0.8333333333333334,
+        "n": 18,
+        "ci95": [
+          0.608,
+          0.942
+        ]
+      },
+      "second_half": {
+        "succ": 0.8888888888888888,
+        "n": 18,
+        "ci95": [
+          0.672,
+          0.969
+        ]
+      },
+      "overall": {
+        "succ": 0.8611111111111112,
+        "n": 36,
+        "ci95": [
+          0.713,
+          0.939
+        ]
+      },
+      "final_graph_stats": {
+        "nodes": 12,
+        "edges": 28,
+        "confirmed_edges": 28,
+        "good_edges": 27
+      },
+      "n_probes": 3,
+      "mean_steps": 26.6
+    }
+  },
+  "meta": {
+    "wall_time_s": 101.9,
+    "wall": true,
+    "protocol": "12 sequential novel tasks x 3 seeds; both modes share belief TTT, only evolution differs"
+  }
+}

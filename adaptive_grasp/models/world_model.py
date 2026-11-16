@@ -99,13 +99,84 @@ def collect_transitions(env: Grasp2DEnv, n_episodes=120, horizon=220,
     return trans
 
 
+def collect_transitions_path(env: Grasp2DEnv, waypoints, max_steps=400) -> List[Transition]:
+    """沿给定路标点真实执行并记录转移（探针用：稠密场景下比随机游走更安全、信息更干净）。"""
+    env.reset()
+    s = env.state()
+    wp = [np.asarray(w, float) for w in waypoints]
+    trans: List[Transition] = []
+    steps = 0
+    while steps < max_steps:
+        if len(wp) > 1 and np.linalg.norm(s[:2] - wp[1]) < 0.025:
+            wp = wp[1:]
+            continue
+        tgt = wp[1] if len(wp) > 1 else wp[-1]
+        d = np.asarray(tgt) - s[:2]
+        n = np.linalg.norm(d)
+        a = d / max(n, 1e-9) * min(n, env.MAX_STEP)
+        feat = task_state_features(env.task, s)
+        res = env.step(a)
+        s2 = res.obs
+        ev = np.zeros(4)
+        ev[0] = float(res.info.get("grasp_attempt_p") is not None and s2[4] > 0.5)
+        ev[1] = float(res.info.get("fail_reason") == "gripper_collision")
+        ev[2] = float(res.info.get("fail_reason") == "object_collision")
+        ev[3] = float(res.success)
+        trans.append(Transition(s.copy(), a, s2.copy(), ev, _feat=feat))
+        s = s2
+        steps += 1
+        if res.done:
+            break
+    return trans
+
+
 class WorldModelEnsemble:
     """K 个成员投票；分歧=认知不确定性=高风险信号。"""
 
-    def __init__(self, n_members=4, feat_dim=15, hidden=64, seed=0):
-        self.members = [MLP(feat_dim + 2, N_REG, N_CLS, hidden=hidden, seed=seed + i)
+    def __init__(self, n_members=4, feat_dim=15, hidden=64, seed=0, belief_dim=0):
+        self.members = [MLP(feat_dim + 2, N_REG, N_CLS, hidden=hidden, seed=seed + i,
+                            belief_dim=belief_dim)
                         for i in range(n_members)]
         self.feat_dim = feat_dim
+        # SCOUT 式共享 belief（FiLM gamma/beta）：部署期权重冻结，只更新它
+        self.belief_dim = belief_dim
+        self.belief = np.zeros(2 * belief_dim)
+
+    def reset_belief(self):
+        self.belief = np.zeros(2 * self.belief_dim)
+        for m in self.members:
+            m.gamma = np.zeros(self.belief_dim)
+            m.beta = np.zeros(self.belief_dim)
+            m.bm = {k: np.zeros(self.belief_dim) for k in ("gamma", "beta")}
+            m.bv = {k: np.zeros(self.belief_dim) for k in ("gamma", "beta")}
+            m.bstep_cnt = 0
+
+    def adapt_belief(self, trans: List[Transition], steps=30, lr=1e-2):
+        """测试期适应：用真实转移的预测误差对共享 belief 做 Adam 下降（权重不动）。
+
+        返回 (适应前 loss, 适应后 loss)；belief_dim=0 或无数据时返回 None。
+        """
+        if self.belief_dim == 0 or not trans:
+            return None
+        x = np.stack([np.concatenate([t._feat, t.act]) for t in trans])
+        y_reg = np.stack([(t.next_state[2:4] - t.prev_state[2:4]) / Grasp2DEnv.MAX_STEP
+                          for t in trans])
+        y_cls = np.stack([t.events for t in trans])
+        k = self.belief_dim
+        loss0 = float(np.mean([m.belief_loss_and_grads(x, y_reg, y_cls, self.belief)[0]
+                               for m in self.members]))
+        for _ in range(steps):
+            gs = [m.belief_loss_and_grads(x, y_reg, y_cls, self.belief)[1]
+                  for m in self.members]
+            avg = {key: np.mean([g[key] for g in gs], axis=0) for key in ("gamma", "beta")}
+            for m in self.members:
+                m.gamma = self.belief[:k].copy()
+                m.beta = self.belief[k:].copy()
+                m.belief_adam_step(avg, lr=lr)
+            self.belief = np.concatenate([self.members[0].gamma, self.members[0].beta])
+        loss1 = float(np.mean([m.belief_loss_and_grads(x, y_reg, y_cls, self.belief)[0]
+                               for m in self.members]))
+        return loss0, loss1
 
     # ---------- 训练 ----------
     def train(self, trans: List[Transition], epochs=250, lr=1e-3, verbose=False):

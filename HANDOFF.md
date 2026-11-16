@@ -19,12 +19,11 @@
    归因→修复闭环已完成三轮（旧 0.27=编译退化+门控反噬；evolve 0.53=写回膨胀出
    S→G 捷径边被距离 Dijkstra 选中；scratch-unfamiliar 0.77 回升 0.97=坍缩检测
    几何安全回退，见 README「E3 归因与修复」）；
-   **收尾状态**（2026-09-28 用户决定）：
-   a. **unfamiliar 经验 0.33 = 已知边界，已接受**：根因=WM 无密度条件特征，
-      3 障碍环境下对全体候选预测坍缩≈0（trace_unfamiliar 实锤）；朴素扩训练
-      分布已试并回退（毒化全局危险先验，E3→0.00、E1→0.48）。升级世界模型
-      （密度特征+扩容）为可选未来工作；论文写入"适用条件"章节，与 E3b 墙上
-      0.70（WM 保留区分度）构成对照；
+   **收尾状态**（2026-09-28 用户决定，2026-11-16 更新）：
+   a. ~~unfamiliar 经验 0.33 = 已知边界，已接受~~ **已被融合① belief-TTT 推后**：
+      不改训练分布，测试时更新共享 belief 潜变量即把 unfamiliar 经验模式
+      0.27→0.70 [0.52,0.83]（见「已完成：两项文献融合」）。根因重新定性为
+      "测试时信念失配"而非容量问题；WM 密度特征+扩容降级为可选未来工作；
    b. **零预测门已重设计**：max pred < 0.05 判定 WM 无区分度 → 回退
       "blk=0 优先 + 最小净空裕度 + 代价"几何安全排序；有判断力时悬崖保留。
       familiar 0.83 与 E3b 0.70 无回归。
@@ -75,17 +74,47 @@ familiar 四模式 0.83、E2、E1、E3b 0.70 全部无回归。unfamiliar 经验
 **"排序方向正确但幅值保守，需按执行器口径校准"**。产物：
 `results/metrics_e4.json`、`fig_e4_consistency.png`。
 
+## 已完成：两项文献融合（2026-11-16，用户批准"那你融合吧"）
+
+**融合① SCOUT 式 belief-TTT**（arXiv:2609.36107）：WM 权重冻结，FiLM belief
+（dim=32）在预测坍缩（max pred<0.05）时沿几何可行探针路径采真实转移、200 步
+Adam 在线更新后重规划；碰撞占比>0.25 的脏探针放弃。`run_belief.py`（n=30/格）：
+unfamiliar frozen/evolve **0.27→0.70 [0.52,0.83]**、scratch 0.80→0.93 [0.79,0.98]；
+familiar 四模式 0.83 且图模式零触发；4/6 unfamiliar 任务触发。
+belief 梯度有限差分验证；剂量-反应定参 bd=32/200 步/lr=1e-2。
+
+**融合② EmbodiedRSI 式 Beta/VOI 主动演化**（arXiv:2610.10498）：边级
+Beta(1+succ,1+n−succ) 后验 + VOI/(代价) 排序，只探当前图路径上的决策相关边
+（阈值 0.025，独立环境单段试执行）；成败都写回，n≥2 且成功率<0.45 的边被
+查询排除；evolve 查询 k=3 惩罚迭代多路径。`run_evolve.py [--wall]`
+（12 任务×3 seed 序贯流，两模式同开 belief 适应）：普通流图 10→70 边
+（good 47）、墙流 6→28 边（good 27），探查 1/3 次；**成功率与步数两流均与
+frozen 持平**（普通 0.50→0.67、墙 0.83→0.89）。诚实口径=验证性记忆增长成立、
+演化成功率增益未证明；墙流残余失败=随机 grasp_failure，超出记忆机制作用域。
+**归因洞见：旧 E3"演化增益"很大程度是 WM 坍缩伪影**（belief 修好选择后三模式收敛）。
+
+**回归（融合代码下全部复跑）**：run_all 逐格与基线 4d2d9b7 逐位一致
+（belief_dim=0 路径未动）；E3b 0.70 [0.52,0.83] 不变；smoke 全过；
+旧 WM pickle（`_wm_wall_6_21.pkl`）兼容加载。
+产物：`results/metrics_belief.json`、`metrics_evolve.json`、`metrics_evolve_wall.json`。
+复现：`python run_belief.py` / `python run_evolve.py [--wall]`。
+对应提交：见下方 commit hash（本节后补记）。
+
 ## 下一步（按序）
 
 1. 可选：SandboxAdapter 对接 `D:\Arvix` MuJoCo 沙箱（venv：`D:\Arvix\.venv\Scripts\python.exe`，
    mujoco 3.12 + torch 2.13；M2 的 `run_episode`/`_goto`/`heights_from_rest` 可复用）；
-2. 可选（未来工作级）：WM 密度条件特征（+障碍数/平均净空、扩容重训，E3b pickle 需重做）
-   ——若做成，unfamiliar 经验 0.33 的边界可能被推后，论文加分项；
-3. **全部 2D 层任务已清零 → 可以开写论文**。主体素材：E3b 判决实验
+2. 可选（未来工作级，已被融合①部分取代）：WM 密度条件特征（+障碍数/平均净空、
+   扩容重训，E3b pickle 需重做）——belief-TTT 已把 unfamiliar 边界推到 0.70，
+   此项只剩"能否再进一步"的加分意义；
+3. **全部 2D 层任务已清零（含两项融合）→ 可以开写论文**。主体素材：E3b 判决实验
    （0 vs 0.70）+ E3 三轮"归因→修复→复跑"闭环（0.27→0.83、0.53→0.83、0.77→0.97）
    + E2b 显著恢复增益（+0.086，McNemar p<1e-4）+ E2 门控避盲
-   + E1/E4 预测验证有效性（含执行器口径的保守性与可校准性）；
-   边界刻画：unfamiliar 经验 0.33（WM 坍缩机制，含朴素扩分布负结果）。
+   + E1/E4 预测验证有效性（含执行器口径的保守性与可校准性）
+   + **融合① belief-TTT（unfamiliar 经验 0.27→0.70，零训练分布改动，familiar 零触发）**
+   + **融合② Beta/VOI（验证性记忆增长 10→70 / 6→28 边 + 失败剪枝；成功率持平的
+   诚实负结果 + "旧演化增益系 WM 坍缩伪影"归因洞见）**；
+   边界刻画：belief 适应依赖几何可行探针（墙场景靠质量门兜底）；演化不主张成功率增益。
    已定搁置项：不引入 Jev（商业黑盒，仅 related work 可提 System One/Two 叙事）。
 
 ## 关键命令与环境
@@ -95,6 +124,9 @@ cd /d/自学习适应抓取算法
 python -m adaptive_grasp.experiments.run_all          # 全套实验 ~90s
 python -m adaptive_grasp.experiments.e2b_disturbance  # 扰动判决实验
 python run_e3b.py                                     # E3b 密封墙（需 results/_wm_wall_6_21.pkl）
+python run_belief.py                                  # 融合① belief-TTT 验证（~150s）
+python run_evolve.py                                  # 融合② 序贯流演化（普通流）
+python run_evolve.py --wall                           # 融合② 密封墙流
 python trace_e3_graph.py                              # E3 归因 trace（重训 WM，~4min）
 python trace_evolve.py                                # evolve vs frozen 写回对照 trace
 python trace_unfamiliar.py                            # unfamiliar WM 坍缩归因 trace

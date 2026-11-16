@@ -16,10 +16,10 @@ import numpy as np
 from .envs.grasp2d import Grasp2DEnv, Task
 from .exec.executor import AdaptiveExecutor
 from .memory.skill_graph import SkillGraph
-from .models.world_model import WorldModelEnsemble
+from .models.world_model import WorldModelEnsemble, collect_transitions_path
 from .planning.candidates import (Candidate, douglas_peucker, generate_candidates,
                                    repair_waypoints)
-from .planning.selector import select_best, score_candidates
+from .planning.selector import COLLAPSE_EPS, select_best, score_candidates
 
 MODES = ("scratch", "fixed_bank", "frozen_graph", "evolve_graph")
 
@@ -48,7 +48,7 @@ class GraspAgent:
                  executor: Optional[AdaptiveExecutor] = None,
                  bank: Optional[List[Tuple[Task, np.ndarray]]] = None,
                  graph: Optional[SkillGraph] = None,
-                 mutate_when_below=0.10, seed=0):
+                 mutate_when_below=0.10, seed=0, belief_adapt=False):
         assert mode in MODES
         self.wm = wm
         self.mode = mode
@@ -58,6 +58,20 @@ class GraspAgent:
         self.mutate_when_below = mutate_when_below
         self.seed = seed
         self.history = []  # (task, res, chosen_name)
+        # SCOUT 式测试期适应：WM 坍缩时用探针环境的真实转移更新共享 belief
+        self.belief_adapt = belief_adapt
+        self._belief_sig = None
+        self._belief_done = False
+        self.belief_info = None
+        # EmbodiedRSI 式主动演化：每任务一次 VOI 匹配试探（evolve 模式）
+        self._probe_sig = None
+        self.n_probes = 0
+
+    @staticmethod
+    def _task_sig(task: Task):
+        return (tuple(np.round(task.start, 4)), tuple(np.round(task.obj, 4)),
+                tuple(np.round(task.goal, 4)),
+                tuple(tuple(np.round(o, 4)) for o in task.obstacles))
 
     # ---------- 学习阶段：A→B 经验 ----------
     def learn_episode(self, task: Task, waypoints: np.ndarray, success: bool, cost: float):
@@ -77,7 +91,8 @@ class GraspAgent:
                                        f"bank:{id(old)%1000}", {}))
             cands += generate_candidates(task, n_variants=1, seed=self.seed)  # 保底直连
         else:
-            qc = self.graph.query(task)
+            # 演化模式从演化图抽多条路径（经验广度进候选池）；冻结图只信一条最短路
+            qc = self.graph.query(task, k=3 if self.mode == "evolve_graph" else 1)
             cands += qc
             # 整体经验模板重定向 + 缺口重写：结构来自经验，穿越段按新场景改写
             # （区别于 fixed_bank：bank 只重定向不改写；这里被挡的段按场景缺口重写）
@@ -98,17 +113,82 @@ class GraspAgent:
         return ranked[0], ranked
 
     # ---------- 执行 ----------
+    def _probe_trial(self, task: Task, pu, pv):
+        """匹配试探：start→pu 接近段失败则作废（None）；pu→pv 段的结局才是该边的证据。"""
+        env = Grasp2DEnv(task, seed=self.seed + 777)
+        s = env.state()
+        steps = 0
+        for li, tgt in enumerate((np.asarray(pu, float), np.asarray(pv, float))):
+            reached = False
+            while steps < 300:
+                d = tgt - s[:2]
+                n = np.linalg.norm(d)
+                if n < 0.03:
+                    reached = True
+                    break
+                a = d / max(n, 1e-9) * min(n, env.MAX_STEP)
+                res = env.step(a)
+                s = res.obs
+                steps += 1
+                if res.done:
+                    return (True if res.success else (None if li == 0 else False)), steps
+            if not reached:
+                return (None if li == 0 else False), steps
+        return True, steps
+
     def act(self, env: Grasp2DEnv, task: Optional[Task] = None) -> dict:
         task = task or env.task
+        # —— VOI 主动试探（仅演化模式，每任务一次）：先消解不确定边，再规划 ——
+        if self.mode == "evolve_graph":
+            sig = self._task_sig(task)
+            if sig != self._probe_sig:
+                self._probe_sig = sig
+                # 决策相关：只试探当前图路径上的不确定边（结局会改变规划）
+                used = set()
+                for c in self.graph.query(task, k=3):
+                    nodes = ["S"] + c.meta.get("graph_path", [])
+                    used.update(zip(nodes[:-1], nodes[1:]))
+                targets = self.graph.probe_targets(task, k=1, prefer=used)
+                if targets and targets[0][0] > 0.025:
+                    _, u, v, _e = targets[0]
+                    pu, pv = self.graph.ground(u, task), self.graph.ground(v, task)
+                    outcome, psteps = self._probe_trial(task, pu, pv)
+                    if outcome is not None:
+                        self.graph.probe_edge(u, v, outcome, float(psteps))
+                        self.n_probes += 1
         best, ranked = self.plan(task)
+        adapted = False
+        if self.belief_adapt and self.wm.belief_dim > 0:
+            sig = self._task_sig(task)
+            if sig != self._belief_sig:
+                self.wm.reset_belief()
+                self._belief_sig = sig
+                self._belief_done = False
+            if not self._belief_done and ranked[0]["pred_success"] < COLLAPSE_EPS:
+                # WM 坍缩：沿几何可行路径在探针环境真实执行，收集干净转移更新 belief
+                probe_cands = generate_candidates(task, n_variants=2, seed=self.seed)
+                trans = []
+                for pc in probe_cands[:2]:
+                    probe = Grasp2DEnv(task, seed=self.seed + 999)
+                    trans += collect_transitions_path(probe, pc.waypoints)
+                # 数据质量门：探针路径本身不可行时（如密封墙测试缺口窄于栅格阈值），
+                # 碰撞主导的数据会把 belief 教坏——宁可不适应
+                if trans and np.mean([t.events[1] for t in trans]) <= 0.25:
+                    self.belief_info = self.wm.adapt_belief(trans, steps=200, lr=1e-2)
+                    adapted = True
+                self._belief_done = True
+                if adapted:
+                    best, ranked = self.plan(task)
         res = self.executor.execute(env, best["waypoints"], best["seg_risk"])
         res["chosen"] = best["name"]
         res["pred_success"] = best["pred_success"]
-        # —— 经验写回（仅演化模式；只固化成功经验，失败不写入结构）——
-        if self.mode == "evolve_graph" and res["success"]:
+        res["belief_adapted"] = adapted
+        # —— 经验写回（仅演化模式；成功与失败都写回——失败经 Beta 后验沉淀为
+        #    选择压力：n≥2 且成功率<0.45 的边被查询排除，图从此能"学到坏结构"）——
+        if self.mode == "evolve_graph":
             executed = douglas_peucker(res["traj"][:, :2], eps=0.05) \
                 if len(res["traj"]) > 4 else res["traj"][:, :2]
-            self.graph.write_back(task, executed, True, float(res["steps"]))
+            self.graph.write_back(task, executed, res["success"], float(res["steps"]))
         self.history.append((task, res, best["name"]))
         res["ranked_names"] = [r["name"] for r in ranked[:6]]
         return res
