@@ -98,7 +98,7 @@ frozen 持平**（普通 0.50→0.67、墙 0.83→0.89）。诚实口径=验证�
 旧 WM pickle（`_wm_wall_6_21.pkl`）兼容加载。
 产物：`results/metrics_belief.json`、`metrics_evolve.json`、`metrics_evolve_wall.json`。
 复现：`python run_belief.py` / `python run_evolve.py [--wall]`。
-对应提交：见下方 commit hash（本节后补记）。
+对应提交：**03d2b9e**（基线对照 4d2d9b7）。
 
 ## 下一步（按序）
 

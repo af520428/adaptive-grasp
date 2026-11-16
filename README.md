@@ -45,7 +45,7 @@ adaptive_grasp/
 
 > 基线数字对应 4d2d9b7 后代码（compile 物体锚点保护 + selector 结构门 + 坍缩检测
 > 几何安全回退 + query 阶段约束）的 `results/report.md`、`results/metrics_e3b.json`；
-> 融合数字见「2026-11-16 文献融合」节与 `results/metrics_belief.json`、
+> 融合数字（commit 03d2b9e）见「2026-11-16 文献融合」节与 `results/metrics_belief.json`、
 > `metrics_evolve*.json`。run_all / E3b 在融合代码下复跑**逐格无回归**。
 > 历史撤销记录：旧版「技能图 0.57–0.60 优于固定骨架」「自适应省密度一半」不可复现，已撤销。
 
