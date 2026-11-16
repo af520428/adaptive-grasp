@@ -111,6 +111,7 @@ smoke 全过）→ `results/metrics_quality.json`（含逐 episode 原始行+配
   存活主张=**同等点预算布点对**（E2：13.13≈dense 12.67，0.90 vs 0.57）
   + 扰动按需付费（+9.5 点买 +0.086 显著）。
 - **C 时延=输，撤销**：familiar plan() scratch 111ms vs frozen 446ms（候选池全过 WM 打分）。
+对应提交：**1139e13**。
 
 ## 下一步（按序）
 
