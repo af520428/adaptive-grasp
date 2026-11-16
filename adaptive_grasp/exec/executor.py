@@ -81,7 +81,8 @@ class AdaptiveExecutor:
             seg_risk = [0.0] * len(wp)
         seg_risk = list(seg_risk) + [0.0] * (len(wp) - len(seg_risk))
 
-        stats = {"inserted": 0, "pruned": 0, "replans": 0}
+        stats = {"inserted": 0, "pruned": 0, "replans": 0,
+                 "wp_initial": len(wp), "wp_replan": 0}
         seg_origin = s[:2].copy()   # 当前段起点（用于判断原始段长）
         traj, dev_hist = [s.copy()], []
         done, success, info = False, False, {}
@@ -140,6 +141,7 @@ class AdaptiveExecutor:
                     and (recent > 2.5 * self.dev_thresh or dev > 2.5 * self.dev_thresh)):
                 wp_new, name = self._replan(task, s)
                 wp = list(np.asarray(wp_new)[1:]) if len(wp_new) > 1 else []
+                stats["wp_replan"] += len(wp)
                 seg_risk = [0.0] * len(wp)
                 seg_origin = s[:2].copy()
                 stats["replans"] += 1
@@ -159,5 +161,7 @@ class AdaptiveExecutor:
             "traj": np.array(traj),
             "obj_traj": np.array(env.obj_traj),
             "info": info,
+            "wp_scheduled": (stats["wp_initial"] + stats["inserted"]
+                             - stats["pruned"] + stats["wp_replan"]),
             **stats,
         }

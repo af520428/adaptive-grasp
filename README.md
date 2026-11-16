@@ -13,12 +13,14 @@ python run_e3b.py                                    # E3b 密封墙判决（需
 python run_belief.py                                 # 融合① belief-TTT 验证（~150s）
 python run_evolve.py                                 # 融合② 序贯流演化实验（普通流）
 python run_evolve.py --wall                          # 融合② 密封墙流
+python run_quality.py                                # E5 轨迹质量+配对检验+规划时延（~5min）
 python trace_e3_graph.py                             # E3 graph<scratch 归因 trace
 python trace_evolve.py                               # evolve vs frozen 写回对照 trace
 ```
 
 结果输出到 `results/`：`report.md`（含 Wilson 95% CI）、`metrics.json`、`metrics_e3b.json`、
-`metrics_belief.json`、`metrics_evolve.json`、`metrics_evolve_wall.json`、4 张图。
+`metrics_belief.json`、`metrics_evolve.json`、`metrics_evolve_wall.json`、
+`metrics_quality.json`、4 张图。
 
 ## 系统结构
 
@@ -193,6 +195,39 @@ E3b 0.70 [0.52,0.83] 不变、smoke 全过；旧 WM pickle 兼容加载。
 复现：`python run_belief.py`（~150s）、`python run_evolve.py`（~70s）、
 `python run_evolve.py --wall`（~110s）；结果 `results/metrics_belief.json`、
 `metrics_evolve.json`、`metrics_evolve_wall.json`。
+
+- **E5 轨迹质量（2026-11-16，配对检验，`run_quality.py`）**：familiar 同成功率
+  0.83 下，图模式 vs scratch 同 (task,seed) 双成功配对（n=23）：
+  **路径长度 −0.118 [−0.189,−0.047]（短 7.1%，显著）**、
+  **最小净空 +0.0045 [+0.0019,+0.0071]（显著更安全）**；
+  累计转角 +35°（CI 含 0，平滑度持平）、步数 −1.3（CI 含 0）。
+  unfamiliar 方向一致（n=10，−0.097 [−0.161,−0.033]，样本小有选择偏差，仅作佐证）。
+  主张：**同等成功率下轨迹更短、离障碍更远**。详见「E5 三轴测量」节。
+
+## E5 三轴测量（2026-11-16：轨迹质量 / 点数经济 / 规划时延）
+
+动机：成功率持平的格子需要其他可辩护的优越性轴。三轴全部实测，赢的进主张、输的撤销。
+协议：E3/E3b 同 WM、同 learner、同种子复跑（成功率逐格互验一致），每 episode 记录
+路径长度/累计转角/最小净空/插点/剪枝/重规划/调度路点数/plan() 时延；
+质量主口径=成功 episode，显著性=同 (task,seed) 双成功逐对差值 CI（`run_quality.py`
+→ `results/metrics_quality.json`，含逐 episode 原始行）。
+
+- **A 轨迹质量：赢（两个显著轴）**。familiar（双方 0.83，n=23 对）：
+  路径长度差 **−0.118 [−0.189,−0.047]**（−7.1%，11 胜 3 负 9 平）、
+  最小净空差 **+0.0045 [+0.0019,+0.0071]**（10 胜 0 负）；
+  转角 +35° [−12,+83] 与步数 −1.3 [−2.7,+0.1] 均不显著。
+  代价如实报：调度路点 +1.65 [+0.61,+2.69]（图模式点更多，见 B）。
+  unfamiliar 佐证：n=10 对路径 −0.097 [−0.161,−0.033]（双成功子集有选择偏差，不作主证据）。
+  墙场景 scratch 零成功、无配对可比。fixed_bank 与 scratch 逐位同轨（familiar）。
+- **B 点数经济："更少的点"撤销，"同等预算点放得对"成立**。
+  E2b 复跑（成功率逐位不变 0.846/0.760，p<1e-4）：adaptive **15.36 点/ep** vs
+  fixed_sparse 5.83（插 7.6、剪 0.28、重规划 0.6/ep）——扰动下多花 ~9.5 点
+  买回 +0.086 显著成功率，按需付费。E2 静态：adaptive 13.13 ≈ dense 12.67
+  （**同等点预算**）而成功率 **0.90 vs 0.57**——赢在点的 placement 不是数量。
+  论文口径：不主张更少点；主张"同预算下门控布点显著优于均匀加密 + 扰动下按需付费"。
+- **C 规划时延：输，撤销"经验摊销算力"主张**。familiar plan() 均耗时：
+  scratch 111ms、fixed_bank 388ms、frozen 446ms、evolve 479ms——图模式候选池
+  （图查询+bank 重写+保底直连）全部过 WM 打分，反而更慢。不写进论文。
 
 ## 两层仿真规划
 

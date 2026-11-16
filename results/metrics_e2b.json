@@ -9,7 +9,8 @@
       0.827,
       0.863
     ],
-    "mean_steps": 25.0
+    "mean_steps": 25.0,
+    "mean_wp_scheduled": 15.36
   },
   "fixed_sparse": {
     "succ": 0.76,
@@ -17,8 +18,11 @@
       0.738,
       0.781
     ],
-    "mean_steps": 21.1
+    "mean_steps": 21.1,
+    "mean_wp_scheduled": 5.83
   },
+  "adaptive_mean_inserted": 7.6,
+  "adaptive_mean_pruned": 0.28,
   "paired": {
     "b_adaptive_only": 215,
     "c_fixed_only": 86,

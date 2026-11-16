@@ -100,6 +100,18 @@ frozen 持平**（普通 0.50→0.67、墙 0.83→0.89）。诚实口径=验证�
 复现：`python run_belief.py` / `python run_evolve.py [--wall]`。
 对应提交：**03d2b9e**（基线对照 4d2d9b7）。
 
+## 已完成：E5 三轴测量（2026-11-16，用户要求"超越/更少点/更好轨迹"）
+
+`run_quality.py`（E3/E3b 同协议同种子，成功率逐格互验一致；纯测量零行为改动，
+smoke 全过）→ `results/metrics_quality.json`（含逐 episode 原始行+配对差值）：
+- **A 轨迹质量=赢**：familiar 同 0.83 下配对（n=23 双成功对）路径长度
+  **−0.118 [−0.189,−0.047]（−7.1% 显著）**、最小净空 **+0.0045 [+0.0019,+0.0071] 显著**；
+  转角/步数不显著；代价=路点 +1.65。unfamiliar n=10 同向（仅佐证）。
+- **B 点数="更少点"撤销**：E2b adaptive 15.36 点/ep vs sparse 5.83（成功率逐位不变）；
+  存活主张=**同等点预算布点对**（E2：13.13≈dense 12.67，0.90 vs 0.57）
+  + 扰动按需付费（+9.5 点买 +0.086 显著）。
+- **C 时延=输，撤销**：familiar plan() scratch 111ms vs frozen 446ms（候选池全过 WM 打分）。
+
 ## 下一步（按序）
 
 1. 可选：SandboxAdapter 对接 `D:\Arvix` MuJoCo 沙箱（venv：`D:\Arvix\.venv\Scripts\python.exe`，
@@ -113,7 +125,9 @@ frozen 持平**（普通 0.50→0.67、墙 0.83→0.89）。诚实口径=验证�
    + E1/E4 预测验证有效性（含执行器口径的保守性与可校准性）
    + **融合① belief-TTT（unfamiliar 经验 0.27→0.70，零训练分布改动，familiar 零触发）**
    + **融合② Beta/VOI（验证性记忆增长 10→70 / 6→28 边 + 失败剪枝；成功率持平的
-   诚实负结果 + "旧演化增益系 WM 坍缩伪影"归因洞见）**；
+   诚实负结果 + "旧演化增益系 WM 坍缩伪影"归因洞见）**
+   + **E5 轨迹质量（同成功率下路径短 7.1% + 净空更大，配对 CI 显著）**
+   + **E2 同等点预算布点优越（13.13≈12.67 点，0.90 vs 0.57）**；
    边界刻画：belief 适应依赖几何可行探针（墙场景靠质量门兜底）；演化不主张成功率增益。
    已定搁置项：不引入 Jev（商业黑盒，仅 related work 可提 System One/Two 叙事）。
 
@@ -127,6 +141,7 @@ python run_e3b.py                                     # E3b 密封墙（需 resu
 python run_belief.py                                  # 融合① belief-TTT 验证（~150s）
 python run_evolve.py                                  # 融合② 序贯流演化（普通流）
 python run_evolve.py --wall                           # 融合② 密封墙流
+python run_quality.py                                 # E5 轨迹质量+配对+时延（~5min）
 python trace_e3_graph.py                              # E3 归因 trace（重训 WM，~4min）
 python trace_evolve.py                                # evolve vs frozen 写回对照 trace
 python trace_unfamiliar.py                            # unfamiliar WM 坍缩归因 trace

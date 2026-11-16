@@ -79,6 +79,8 @@ def run(n_seeds=250):
     tasks = novel_layouts(n=6, seed=77, familiar=True)
     bits_a, bits_f = [], []
     steps = {"adaptive": 0, "fixed_sparse": 0}
+    wps = {"adaptive": 0, "fixed_sparse": 0}
+    ins_a = pru_a = 0
     replans = 0.0
     for ti, task in enumerate(tasks):
         cands = generate_candidates(task, seed=2)
@@ -98,6 +100,10 @@ def run(n_seeds=250):
             bits_f.append(int(rs["success"]))
             steps["adaptive"] += ra["steps"]
             steps["fixed_sparse"] += rs["steps"]
+            wps["adaptive"] += ra["wp_scheduled"]
+            wps["fixed_sparse"] += rs["wp_scheduled"]
+            ins_a += ra["inserted"]
+            pru_a += ra["pruned"]
             replans += ra.get("replans", 0)
     n = len(bits_a)
     b = sum(1 for x, y in zip(bits_a, bits_f) if x and not y)
@@ -109,14 +115,19 @@ def run(n_seeds=250):
         p_ = sum(bits) / n
         lo, hi = wilson(p_, n)
         out[k] = {"succ": round(p_, 3), "ci95": [round(lo, 3), round(hi, 3)],
-                  "mean_steps": round(steps[k] / n, 1)}
+                  "mean_steps": round(steps[k] / n, 1),
+                  "mean_wp_scheduled": round(wps[k] / n, 2)}
+    out["adaptive_mean_inserted"] = round(ins_a / n, 2)
+    out["adaptive_mean_pruned"] = round(pru_a / n, 2)
     out["paired"] = {"b_adaptive_only": b, "c_fixed_only": c,
                      "mcnemar_p": round(p_m, 4), "significant_0.05": bool(p_m < 0.05)}
     out["adaptive_replan_rate_per_ep"] = round(replans / n, 2)
     print("\n=== E2b 判决实验（配对，n=%d/组） ===" % n)
     for k in ("adaptive", "fixed_sparse"):
         v = out[k]
-        print(f"  {k:<14} succ={v['succ']:.3f} ci95={v['ci95']} steps={v['mean_steps']}")
+        print(f"  {k:<14} succ={v['succ']:.3f} ci95={v['ci95']} steps={v['mean_steps']} "
+              f"wp={v['mean_wp_scheduled']}")
+    print(f"  adaptive 插点={out['adaptive_mean_inserted']}/ep 剪枝={out['adaptive_mean_pruned']}/ep")
     print(f"  配对不一致: adaptive独赢 {b} / fixed独赢 {c}  McNemar p={p_m:.4f} "
           f"→ {'显著' if p_m < 0.05 else '不显著'}")
     print(f"  自适应重规划率: {out['adaptive_replan_rate_per_ep']}/episode")
