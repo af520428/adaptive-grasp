@@ -1,0 +1,31 @@
+{
+  "layer": "mujoco3d_friction",
+  "n_per_group": 160,
+  "n_tasks": 4,
+  "n_seeds_per_task": 40,
+  "protocol": "paired seeds+kicks (physical impulse v=sqrt(2*mu*g*d)); McNemar exact; Wilson95",
+  "adaptive": {
+    "succ": 0.581,
+    "ci95": [
+      0.504,
+      0.655
+    ],
+    "mean_steps": 56.0
+  },
+  "fixed_sparse": {
+    "succ": 0.512,
+    "ci95": [
+      0.436,
+      0.589
+    ],
+    "mean_steps": 55.6
+  },
+  "paired": {
+    "b_adaptive_only": 12,
+    "c_fixed_only": 1,
+    "mcnemar_p": 0.0034,
+    "significant_0.05": true
+  },
+  "adaptive_replan_rate_per_ep": 0.49,
+  "wall_time_s": 89.9
+}

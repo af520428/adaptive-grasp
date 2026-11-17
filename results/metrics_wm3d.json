@@ -1,0 +1,129 @@
+{
+  "transitions": 213820,
+  "calibration_mae": 0.1081,
+  "argmax_hit_rate": 0.75,
+  "n_paths": 17,
+  "rows": [
+    {
+      "task": 0,
+      "pred": 1.0,
+      "actual": 1.0,
+      "reason": null,
+      "detail": null
+    },
+    {
+      "task": 0,
+      "pred": 1.0,
+      "actual": 1.0,
+      "reason": null,
+      "detail": null
+    },
+    {
+      "task": 1,
+      "pred": 1.0,
+      "actual": 1.0,
+      "reason": null,
+      "detail": null
+    },
+    {
+      "task": 1,
+      "pred": 0.999,
+      "actual": 1.0,
+      "reason": null,
+      "detail": null
+    },
+    {
+      "task": 1,
+      "pred": 0.0,
+      "actual": 0.0,
+      "reason": "gripper_collision",
+      "detail": null
+    },
+    {
+      "task": 1,
+      "pred": 1.0,
+      "actual": 1.0,
+      "reason": null,
+      "detail": null
+    },
+    {
+      "task": 1,
+      "pred": 1.0,
+      "actual": 1.0,
+      "reason": null,
+      "detail": null
+    },
+    {
+      "task": 2,
+      "pred": 1.0,
+      "actual": 1.0,
+      "reason": null,
+      "detail": null
+    },
+    {
+      "task": 2,
+      "pred": 1.0,
+      "actual": 0.0,
+      "reason": "grasp_failure",
+      "detail": "slip"
+    },
+    {
+      "task": 2,
+      "pred": 0.0,
+      "actual": 0.0,
+      "reason": "gripper_collision",
+      "detail": null
+    },
+    {
+      "task": 2,
+      "pred": 0.0,
+      "actual": 0.0,
+      "reason": "gripper_collision",
+      "detail": null
+    },
+    {
+      "task": 2,
+      "pred": 1.0,
+      "actual": 1.0,
+      "reason": null,
+      "detail": null
+    },
+    {
+      "task": 3,
+      "pred": 0.926,
+      "actual": 1.0,
+      "reason": null,
+      "detail": null
+    },
+    {
+      "task": 3,
+      "pred": 0.926,
+      "actual": 1.0,
+      "reason": null,
+      "detail": null
+    },
+    {
+      "task": 3,
+      "pred": 0.0,
+      "actual": 0.0,
+      "reason": "gripper_collision",
+      "detail": null
+    },
+    {
+      "task": 3,
+      "pred": 0.689,
+      "actual": 0.0,
+      "reason": "gripper_collision",
+      "detail": null
+    },
+    {
+      "task": 3,
+      "pred": 0.0,
+      "actual": 0.0,
+      "reason": "gripper_collision",
+      "detail": null
+    }
+  ],
+  "wall_time_s": 1900.8,
+  "protocol": "30 train layouts (12 free + 18 obs) x (12 eps x 400 + 6 directed + 38 clean paths incl 8-direction grasp + 6 randomized-goal paths), 500 epochs; 4 held-out obs layouts x (4 cands + direct) paired exec"
+}

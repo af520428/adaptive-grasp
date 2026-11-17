@@ -64,8 +64,8 @@ class AdaptiveExecutor:
 
     def _replan(self, task, s):
         # 以当前真实状态为起点重构造任务（物体可能已被踢离原位）
-        cur_task = Task(start=tuple(s[:2]), obj=tuple(s[2:4]), goal=task.goal,
-                        obstacles=task.obstacles)
+        from dataclasses import replace
+        cur_task = replace(task, start=tuple(s[:2]), obj=tuple(s[2:4]))
         cands = generate_candidates(cur_task, seed=int(abs(s[0]) * 1e4) % 9999)
         best, _ = select_best(self.wm, cur_task, cands, s)
         return best["waypoints"], best["name"]
@@ -91,7 +91,7 @@ class AdaptiveExecutor:
             if len(wp) == 0:
                 break
             tgt = wp[0]
-            if np.linalg.norm(s[:2] - tgt) < 0.02:
+            if np.linalg.norm(s[:2] - tgt) < env.MAX_STEP * 0.25:
                 wp.pop(0)
                 seg_risk.pop(0)
                 seg_origin = s[:2].copy()
@@ -115,9 +115,11 @@ class AdaptiveExecutor:
             seg_risk[0] = 0.7 * seg_risk[0] + 0.3 * (dev / self.dev_thresh)
             recent = np.mean(dev_hist[-self.dev_window:])
             in_approach_zone = (s[4] < 0.5 and
-                                np.linalg.norm(s[:2] - np.asarray(task.obj)) < 0.22)
-            seg_long = np.linalg.norm(seg_origin - np.asarray(wp[0])) > 0.12
-            if (len(wp) > 0 and np.linalg.norm(s[:2] - wp[0]) < 0.10
+                                np.linalg.norm(s[:2] - np.asarray(task.obj))
+                                < task.grasp_r + task.gripper_r + task.max_step * 0.25)
+            seg_long = np.linalg.norm(seg_origin - np.asarray(wp[0])) > 2 * task.gripper_r
+            if (len(wp) > 0 and np.linalg.norm(s[:2] - wp[0])
+                    < task.grasp_r - task.max_step * 0.5
                     and not in_approach_zone and seg_long):
                 if seg_risk[0] > self.risk_high or recent > self.dev_thresh:
                     new_wp = self._insert_refine(task, s, wp, depth=0)

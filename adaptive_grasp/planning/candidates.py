@@ -25,12 +25,17 @@ class Candidate:
 
 
 # ---------------------------------------------------------------- 栅格 A*
-def _occupancy(task: Task, res: int = GRID, margin=0.15) -> np.ndarray:  # 物体半径+DP余量+安全余量
+def _occupancy(task: Task, res: int = GRID, margin=None) -> np.ndarray:
+    # 膨胀边距 = 最宽携带物/夹爪 + 安全余量（2D: 0.10+0.05=0.15）
+    if margin is None:
+        margin = max(task.obj_r, task.gripper_r) + task.max_step * 0.625
+    (lox, loy), (hix, hiy) = task.bounds
     occ = np.zeros((res, res), bool)
     for (cx, cy, r) in task.obstacles:
         for i in range(res):
             for j in range(res):
-                x, y = i / (res - 1), j / (res - 1)
+                x = lox + i / (res - 1) * (hix - lox)
+                y = loy + j / (res - 1) * (hiy - loy)
                 if (x - cx) ** 2 + (y - cy) ** 2 < (r + margin) ** 2:
                     occ[i, j] = True
     return occ
@@ -90,12 +95,22 @@ def _free_cell(occ: np.ndarray, ij):
     return ij
 
 
-def _xy_to_ij(p, res=GRID):
-    return (int(round(p[0] * (res - 1))), int(round(p[1] * (res - 1))))
+def _xy_to_ij(p, task: Task, res=GRID):
+    (lox, loy), (hix, hiy) = task.bounds
+    return (int(round((p[0] - lox) / (hix - lox) * (res - 1))),
+            int(round((p[1] - loy) / (hiy - loy) * (res - 1))))
 
 
-def _ij_to_xy(ij, res=GRID):
-    return np.array([ij[0] / (res - 1), ij[1] / (res - 1)])
+def _ij_to_xy(ij, task: Task, res=GRID):
+    (lox, loy), (hix, hiy) = task.bounds
+    return np.array([lox + ij[0] / (res - 1) * (hix - lox),
+                     loy + ij[1] / (res - 1) * (hiy - loy)])
+
+
+def _clip_bounds(p, task: Task):
+    (lox, loy), (hix, hiy) = task.bounds
+    return np.clip(p, [lox + 0.02 * (hix - lox), loy + 0.02 * (hiy - loy)],
+                   [hix - 0.02 * (hix - lox), hiy - 0.02 * (hiy - loy)])
 
 
 # ---------------------------------------------------------------- 折线简化
@@ -129,10 +144,10 @@ def _seg_variants(task: Task, a, b, tag: str, max_variants=3) -> List[Tuple[str,
     a = np.asarray(a, float); b = np.asarray(b, float)
     occ = _occupancy(task)
     out: List[Tuple[str, np.ndarray]] = []
-    path = _astar(occ, _free_cell(occ, _xy_to_ij(a)), _free_cell(occ, _xy_to_ij(b)))
+    path = _astar(occ, _free_cell(occ, _xy_to_ij(a, task)), _free_cell(occ, _xy_to_ij(b, task)))
     if path is not None:
-        base = np.array([_ij_to_xy(p) for p in path])
-        simp = douglas_peucker(base, eps=0.05)
+        base = np.array([_ij_to_xy(p, task) for p in path])
+        simp = douglas_peucker(base, eps=task.max_step * 0.625)
         if len(simp) > 2:
             out.append((f"{tag}:astar", simp[1:-1]))
         else:
@@ -151,15 +166,16 @@ def _seg_variants(task: Task, a, b, tag: str, max_variants=3) -> List[Tuple[str,
         proj = float(np.clip((c - a) @ u / L, 0.0, 1.0))
         foot = a + proj * u * L
         d = np.linalg.norm(c - foot)
-        if d < obs[2] + 0.12:
+        if d < obs[2] + 2 * task.gripper_r:
             blocked.append((obs, proj, d))
     blocked.sort(key=lambda t: -(t[1]))  # 靠后(靠近段终点)的优先，逐段避开
     for obs, proj, d in blocked[:max_variants]:
         foot = a + proj * u * L
         for sgn_name, sgn in (("L", +1.0), ("R", -1.0)):
-            via = foot + sgn * side * (obs[2] + 0.13)
-            via = np.clip(via, 0.02, 0.98)
-            if np.linalg.norm(via - a) > 0.08 and np.linalg.norm(via - b) > 0.08:
+            via = foot + sgn * side * (obs[2] + 2 * task.gripper_r + task.max_step * 0.125)
+            via = _clip_bounds(via, task)
+            if (np.linalg.norm(via - a) > task.max_step
+                    and np.linalg.norm(via - b) > task.max_step):
                 out.append((f"{tag}:{sgn_name}@{proj:.2f}", np.array([via])))
         if len([o for o in out]) >= max_variants + 1:
             break
@@ -176,9 +192,9 @@ def _seg_variants(task: Task, a, b, tag: str, max_variants=3) -> List[Tuple[str,
 # ---------------------------------------------------------------- 几何修复
 def _seg_blocked(task: Task, p0, p1):
     """返回首个与段 p0→p1（含夹爪半径）相交的障碍，无则 None。"""
-    from ..envs.grasp2d import seg_circle_hit, Grasp2DEnv
+    from ..envs.grasp2d import seg_circle_hit
     for obs in task.obstacles:
-        if seg_circle_hit(p0, p1, obs[:2], obs[2] + Grasp2DEnv.OBJ_R + 0.02):
+        if seg_circle_hit(p0, p1, obs[:2], obs[2] + task.obj_r + task.max_step * 0.25):
             return obs
     return None
 
@@ -217,12 +233,13 @@ def repair_waypoints(task: Task, wps, depth=0, fine=False) -> np.ndarray:
     wps = [np.asarray(w, float) for w in np.asarray(wps, float)]
     if len(wps) < 2 or depth > 2:
         return np.array(wps)
-    occ = _occupancy(task, margin=0.12 if fine else 0.15)  # 细边距须 < 缺口半宽(0.14)，栅格才能让出缺口中心
+    occ = _occupancy(task, margin=(max(task.obj_r, task.gripper_r) + task.max_step * 0.25)
+                     if fine else None)  # 细边距须 < 缺口半宽，栅格才能让出缺口中心
     if fine:
         # 路点不得落在膨胀障碍内：模板重定向的中间点可能嵌进墙体，而单遍修复
         # 的 junction 段（patch 末端→w1）永不再检查，脏点会留在最终输出里。
         # 先整体吸附到最近空闲格，patch 端点即与原路点重合，junction 自动干净。
-        wps = [np.array(_ij_to_xy(_free_cell(occ, _xy_to_ij(w))), float)
+        wps = [np.array(_ij_to_xy(_free_cell(occ, _xy_to_ij(w, task)), task), float)
                for w in wps]
     out = [wps[0]]
     for w1 in wps[1:]:
@@ -230,10 +247,10 @@ def repair_waypoints(task: Task, wps, depth=0, fine=False) -> np.ndarray:
         if _seg_blocked(task, w0, w1) is None:
             out.append(w1)
             continue
-        path = _astar(occ, _free_cell(occ, _xy_to_ij(w0)), _free_cell(occ, _xy_to_ij(w1)))
+        path = _astar(occ, _free_cell(occ, _xy_to_ij(w0, task)), _free_cell(occ, _xy_to_ij(w1, task)))
         if path is not None:
-            patch = _simplify_clean(np.array([_ij_to_xy(p) for p in path]),
-                                    eps=0.03, task=task)
+            patch = _simplify_clean(np.array([_ij_to_xy(p, task) for p in path]),
+                                    eps=task.max_step * 0.375, task=task)
             out.extend(patch[1:-1])
         else:
             c = np.asarray(_seg_blocked(task, w0, w1)[:2], float)
@@ -243,10 +260,12 @@ def repair_waypoints(task: Task, wps, depth=0, fine=False) -> np.ndarray:
             t = float(np.clip(((c - w0) @ u) / L, 0.05, 0.95))
             foot = w0 + t * u * L
             best, bs = None, -1e9
+            (lox, loy), (hix, hiy) = task.bounds
             for sgn in (+1.0, -1.0):
-                via = np.clip(foot + sgn * side * 0.30, 0.02, 0.98)
+                via = _clip_bounds(foot + sgn * side * (5 * task.gripper_r), task)
                 sc = -(int(_seg_blocked(task, w0, via) is not None)
-                       + int(_seg_blocked(task, via, w1) is not None)) * 10                      + min(via[0], via[1], 1 - via[0], 1 - via[1])
+                       + int(_seg_blocked(task, via, w1) is not None)) * 10 \
+                    + min(via[0] - lox, via[1] - loy, hix - via[0], hiy - via[1])
                 if sc > bs:
                     bs, best = sc, via
             out.append(best)

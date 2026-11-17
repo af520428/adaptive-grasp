@@ -1,0 +1,99 @@
+<mujoco model="adaptive_grasp_3d">
+  <compiler angle="degree" coordinate="local" />
+  <option timestep="0.004" gravity="0 0 -9.81" iterations="20" tolerance="1e-8" />
+
+  <visual>
+    <global offwidth="800" offheight="600" />
+    <headlight ambient="0.4 0.4 0.4" diffuse="0.7 0.7 0.7" />
+  </visual>
+
+  <worldbody>
+    <light name="sun" pos="0.6 0.8 1.8" dir="-0.4 -0.5 -1" diffuse="0.85 0.85 0.85" />
+    <geom name="floor" type="plane" size="2 2 0.02" rgba="0.82 0.82 0.84 1"
+          friction="1 0.005 0.0001" />
+
+    <camera name="cam_main" pos="0.75 -1.0 1.15" xyaxes="0.80 0.60 0 -0.40 0.60 0.70" fovy="60" />
+    <camera name="cam_side" pos="-0.15 -0.9 0.75" xyaxes="1 0 0 0 0 1" fovy="60" />
+    <camera name="cam_top" pos="-0.16 0 1.6" xyaxes="1 0 0 0 1 0" fovy="45" />
+    <camera name="cam_work" pos="-0.16 -0.65 0.98" xyaxes="1 0 0 0 0.33 0.94" fovy="45" />
+
+    <!-- Table: top surface at z = 0.645 -->
+    <body name="table" pos="0 0 0.62">
+      <geom name="tabletop" type="box" size="0.45 0.35 0.025" pos="0 0 0"
+            rgba="0.58 0.58 0.62 1" friction="0.8 0.005 0.0001" />
+      <geom name="leg1" type="box" size="0.025 0.025 0.30" pos="0.40 0.31 -0.32" rgba="0.4 0.4 0.42 1" />
+      <geom name="leg2" type="box" size="0.025 0.025 0.30" pos="-0.40 0.31 -0.32" rgba="0.4 0.4 0.42 1" />
+      <geom name="leg3" type="box" size="0.025 0.025 0.30" pos="0.40 -0.31 -0.32" rgba="0.4 0.4 0.42 1" />
+      <geom name="leg4" type="box" size="0.025 0.025 0.30" pos="-0.40 -0.31 -0.32" rgba="0.4 0.4 0.42 1" />
+    </body>
+
+    <!-- Robot: pedestal at back edge, base z=0.75, 6-DOF arm + 2-finger gripper -->
+    <body name="pedestal" pos="-0.55 0 0">
+      <geom name="pedestal_geom" type="cylinder" size="0.06 0.375" pos="0 0 0.375" mass="3" rgba="0.35 0.35 0.4 1" conaffinity="0" />
+      <joint name="j1" type="hinge" axis="0 0 1" pos="0 0 0.75" range="-170 170" damping="0.02" />
+
+      <body name="upper_arm" pos="0 0 0.75">
+        <geom name="upper_geom" type="capsule" fromto="0 0 0.02 0 0 0.32" size="0.038" mass="0.4" rgba="0.75 0.3 0.25 1" conaffinity="0" />
+        <joint name="j2" type="hinge" axis="0 1 0" pos="0 0 0.02" range="-180 100" damping="0.02" />
+
+        <body name="forearm" pos="0 0 0.32">
+          <geom name="fore_geom" type="capsule" fromto="0 0 0.02 0 0 0.28" size="0.032" mass="0.3" rgba="0.75 0.3 0.25 1" conaffinity="0" />
+          <joint name="j3" type="hinge" axis="0 1 0" pos="0 0 0.02" range="-160 160" damping="0.02" />
+
+          <body name="wrist_holder" pos="0 0 0.28">
+            <geom name="wrist_geom" type="sphere" size="0.032" mass="0.22" rgba="0.55 0.55 0.6 1" conaffinity="0" />
+            <joint name="j4" type="hinge" axis="0 1 0" pos="0 0 0.02" range="-180 180" damping="0.02" />
+
+            <body name="wrist_roll" pos="0 0 0.02">
+              <geom name="wrist_roll_geom" type="box" size="0.022 0.028 0.026" mass="0.15" rgba="0.55 0.55 0.6 1" conaffinity="0" />
+              <joint name="j5" type="hinge" axis="1 0 0" pos="0 0 0" range="-180 180" damping="0.02" />
+
+              <body name="gripper_base" pos="0 0 0.035">
+                <geom name="gbase_geom" type="box" size="0.015 0.02 0.015" pos="0 0 0" mass="0.12" rgba="0.45 0.45 0.5 1" conaffinity="0" />
+                <joint name="j6" type="hinge" axis="0 0 1" pos="0 0 0" range="-180 180" damping="0.02" />
+
+                <body name="finger1" pos="0 0.020 0">
+                  <joint name="f1" type="slide" axis="0 1 0" range="-0.012 0.052" damping="5" />
+                  <geom name="finger1_geom" type="box" size="0.007 0.011 0.020" pos="0 0.002 0.045" mass="0.05"
+                        rgba="0.9 0.85 0.2 1" friction="1.8 0.02 0.002" solref="0.02 1" solimp="0.9 0.95 0.001" conaffinity="0" />
+                </body>
+                <body name="finger2" pos="0 -0.020 0">
+                  <joint name="f2" type="slide" axis="0 -1 0" range="-0.012 0.052" damping="5" />
+                  <geom name="finger2_geom" type="box" size="0.007 0.011 0.020" pos="0 -0.002 0.045" mass="0.05"
+                        rgba="0.9 0.85 0.2 1" friction="1.8 0.02 0.002" solref="0.02 1" solimp="0.9 0.95 0.001" conaffinity="0" />
+                </body>
+                <site name="ee" pos="0 0 0.045" size="0.008" rgba="1 0 0 1" />
+              </body>
+            </body>
+          </body>
+        </body>
+      </body>
+    </body>
+
+    <!-- Grasp object: cube 30mm; closed finger gap ~28mm => mild squeeze -->
+    <body name="cube" pos="0.0 0.0 0.66">
+      <freejoint name="cube_root" />
+      <geom name="cube_geom" type="box" size="0.015 0.015 0.015" mass="0.04" rgba="0.85 0.25 0.25 1"
+            friction="1.8 0.05 0.005" solref="0.02 1" solimp="0.9 0.95 0.001" />
+    </body>
+
+    <!--OBSTACLES-->
+    <!--GOAL-->
+  </worldbody>
+
+  <equality>
+    <!-- 接触触发 weld（grasp_mode="weld" 时激活）：物体保持动力学体，无瞬移 -->
+    <weld name="grasp_weld" body1="gripper_base" body2="cube" active="false" solref="0.02 1" />
+  </equality>
+
+  <actuator>
+    <motor joint="j1" ctrlrange="-250 250" />
+    <motor joint="j2" ctrlrange="-450 450" />
+    <motor joint="j3" ctrlrange="-450 450" />
+    <motor joint="j4" ctrlrange="-250 250" />
+    <motor joint="j5" ctrlrange="-200 200" />
+    <motor joint="j6" ctrlrange="-200 200" />
+    <position joint="f1" kp="4000" ctrlrange="-0.012 0.052" forcerange="-80 80" />
+    <position joint="f2" kp="4000" ctrlrange="-0.012 0.052" forcerange="-80 80" />
+  </actuator>
+</mujoco>

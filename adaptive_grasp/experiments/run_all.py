@@ -212,33 +212,41 @@ def _fair_bank_candidates(bank, task):
     for (old, tpl) in bank:
         wp = retarget_template(tpl, old, task)
         wp = repair_waypoints(task, repair_waypoints(task, wp))
-        wp = douglas_peucker(wp, eps=0.05) if len(wp) > 2 else wp
+        wp = douglas_peucker(wp, eps=task.max_step * 0.625) if len(wp) > 2 else wp
         cands.append(Candidate(wp, f"bank:{id(old) % 1000}", {}))
     return cands
 
 
-def e3_transfer(wm, train_tasks, novel_fam, novel_unfam, n_seeds=5, seed0=500):
-    learner = GraspAgent(wm, mode="scratch", seed=7)
+def e3_transfer(wm, train_tasks, novel_fam, novel_unfam, n_seeds=5, seed0=500,
+                env_factory=None, dev_thresh=None):
+    mk_env = env_factory or (lambda t, sd: Grasp2DEnv(t, seed=sd))
+    ex_kw = {} if dev_thresh is None else {"dev_thresh": dev_thresh}
+    dp_eps = train_tasks[0].max_step * 0.625   # 2D: 0.08*0.625=0.05（与原字面量一致）
+    learner = GraspAgent(wm, mode="scratch", seed=7,
+                         executor=AdaptiveExecutor(wm, **ex_kw), env_factory=env_factory)
     bank = []
     for task in train_tasks:
         cands = generate_candidates(task, seed=3)
         s0 = np.array([*task.start, *task.obj, 0.0])
         best, _ = select_best(wm, task, cands, s0)
-        res = AdaptiveExecutor(wm).execute(Grasp2DEnv(task, seed=51), best["waypoints"],
-                                           best["seg_risk"])
+        res = AdaptiveExecutor(wm, **ex_kw).execute(mk_env(task, 51), best["waypoints"],
+                                                    best["seg_risk"])
         wp_exec = douglas_peucker(res["traj"][::max(1, len(res["traj"]) // 12), :2][:14],
-                                  eps=0.05)
+                                  eps=dp_eps)
         learner.learn_episode(task, wp_exec, res["success"], float(res["steps"]))
         bank.append((task, wp_exec))
     stats0 = {"graph": learner.graph.stats(), "bank": len(bank)}
 
     agents = {
-        "scratch": GraspAgent(wm, mode="scratch", seed=7),
+        "scratch": GraspAgent(wm, mode="scratch", seed=7,
+                              executor=AdaptiveExecutor(wm, **ex_kw), env_factory=env_factory),
         "fixed_bank": None,
         "frozen_graph": GraspAgent(wm, mode="frozen_graph", graph=learner.graph,
-                                   bank=bank, seed=7),
+                                   bank=bank, seed=7,
+                                   executor=AdaptiveExecutor(wm, **ex_kw), env_factory=env_factory),
         "evolve_graph": GraspAgent(wm, mode="evolve_graph", graph=learner.graph,
-                                   bank=bank, seed=7),
+                                   bank=bank, seed=7,
+                                   executor=AdaptiveExecutor(wm, **ex_kw), env_factory=env_factory),
     }
     import copy
     out = {"train_graph_stats": stats0, "modes": {}}
@@ -251,14 +259,14 @@ def e3_transfer(wm, train_tasks, novel_fam, novel_unfam, n_seeds=5, seed0=500):
             for ti, task in enumerate(tasks):
                 for ep in range(n_seeds):
                     seed = seed0 + 13 * ep + ti
-                    env = Grasp2DEnv(task, seed=seed)
+                    env = mk_env(task, seed)
                     if mode == "fixed_bank":
                         s0 = np.array([*task.start, *task.obj, 0.0])
                         cands = _fair_bank_candidates(bank, task)
                         cands += generate_candidates(task, n_variants=1, seed=seed)
                         best, _ = select_best(wm, task, cands, s0)
-                        res = AdaptiveExecutor(wm).execute(env, best["waypoints"],
-                                                           best["seg_risk"])
+                        res = AdaptiveExecutor(wm, **ex_kw).execute(env, best["waypoints"],
+                                                                    best["seg_risk"])
                     else:
                         agent.seed = seed
                         res = agent.act(env)

@@ -48,7 +48,8 @@ class GraspAgent:
                  executor: Optional[AdaptiveExecutor] = None,
                  bank: Optional[List[Tuple[Task, np.ndarray]]] = None,
                  graph: Optional[SkillGraph] = None,
-                 mutate_when_below=0.10, seed=0, belief_adapt=False):
+                 mutate_when_below=0.10, seed=0, belief_adapt=False,
+                 env_factory=None):
         assert mode in MODES
         self.wm = wm
         self.mode = mode
@@ -57,6 +58,8 @@ class GraspAgent:
         self.graph = graph if graph is not None else SkillGraph()
         self.mutate_when_below = mutate_when_below
         self.seed = seed
+        # 探针环境工厂：2D 默认；3D 层注入同接口的 MuJoCo 环境
+        self.env_factory = env_factory or (lambda t, sd: Grasp2DEnv(t, seed=sd))
         self.history = []  # (task, res, chosen_name)
         # SCOUT 式测试期适应：WM 坍缩时用探针环境的真实转移更新共享 belief
         self.belief_adapt = belief_adapt
@@ -115,7 +118,7 @@ class GraspAgent:
     # ---------- 执行 ----------
     def _probe_trial(self, task: Task, pu, pv):
         """匹配试探：start→pu 接近段失败则作废（None）；pu→pv 段的结局才是该边的证据。"""
-        env = Grasp2DEnv(task, seed=self.seed + 777)
+        env = self.env_factory(task, self.seed + 777)
         s = env.state()
         steps = 0
         for li, tgt in enumerate((np.asarray(pu, float), np.asarray(pv, float))):
@@ -123,7 +126,7 @@ class GraspAgent:
             while steps < 300:
                 d = tgt - s[:2]
                 n = np.linalg.norm(d)
-                if n < 0.03:
+                if n < env.MAX_STEP * 0.375:
                     reached = True
                     break
                 a = d / max(n, 1e-9) * min(n, env.MAX_STEP)
@@ -169,7 +172,7 @@ class GraspAgent:
                 probe_cands = generate_candidates(task, n_variants=2, seed=self.seed)
                 trans = []
                 for pc in probe_cands[:2]:
-                    probe = Grasp2DEnv(task, seed=self.seed + 999)
+                    probe = self.env_factory(task, self.seed + 999)
                     trans += collect_transitions_path(probe, pc.waypoints)
                 # 数据质量门：探针路径本身不可行时（如密封墙测试缺口窄于栅格阈值），
                 # 碰撞主导的数据会把 belief 教坏——宁可不适应
@@ -186,7 +189,7 @@ class GraspAgent:
         # —— 经验写回（仅演化模式；成功与失败都写回——失败经 Beta 后验沉淀为
         #    选择压力：n≥2 且成功率<0.45 的边被查询排除，图从此能"学到坏结构"）——
         if self.mode == "evolve_graph":
-            executed = douglas_peucker(res["traj"][:, :2], eps=0.05) \
+            executed = douglas_peucker(res["traj"][:, :2], eps=task.max_step * 0.625) \
                 if len(res["traj"]) > 4 else res["traj"][:, :2]
             self.graph.write_back(task, executed, res["success"], float(res["steps"]))
         self.history.append((task, res, best["name"]))

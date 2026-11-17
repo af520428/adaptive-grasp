@@ -75,22 +75,25 @@ def anchor_key(task: Task, w, start, goal) -> Tuple[str, str]:
     frame = chord_frame(start, goal)
     x, y = to_chord(frame, w)
     clr = clearance_of(task, w)
-    clr_b = 0 if clr < 0.05 else (1 if clr < 0.14 else 2)
+    clr_b = 0 if clr < task.gripper_r - task.max_step * 0.125 else (
+        1 if clr < task.grasp_r else 2)
     side = "L" if y >= 0 else "R"
 
     d_obj = np.linalg.norm(w - np.asarray(task.obj))
     d_goal = np.linalg.norm(w - np.asarray(task.goal))
     d_start = np.linalg.norm(w - np.asarray(start))
-    if d_start < 0.08:
+    if d_start < task.max_step:
         return "S", "start"
-    if d_goal < 0.08:
+    if d_goal < task.max_step:
         return "G", "goal"
-    if d_obj < 0.16:
+    visit_r = task.grasp_r + task.max_step * 0.25
+    if d_obj < visit_r:
         # 物体邻域：方位角相对「物体-起点」方向，重定向后仍指同一物理构型
         ref = np.asarray(task.obj) - np.asarray(start)
         ang = math.atan2(w[1] - task.obj[1], w[0] - task.obj[0]) - math.atan2(ref[1], ref[0])
         ab = _bin(((ang % (2 * math.pi)) / (2 * math.pi)), ANG_BINS)
-        db = 0 if d_obj < 0.10 else (1 if d_obj < 0.16 else 2)
+        db = 0 if d_obj < task.grasp_r - task.max_step * 0.5 else (
+            1 if d_obj < visit_r else 2)
         return f"O_a{ab}_d{db}", "obj"
     # 通用路点：弦投影桶 + 侧别 + 净空桶
     return f"P_x{_bin(x, PROJ_BINS)}_{side}_c{clr_b}", "path"
@@ -158,10 +161,11 @@ class SkillGraph:
         # 绕过物体的 S→G 死路边（E3 归因①）。编译前保证存在 O 邻域锚点。
         d_obj_all = [float(np.linalg.norm(w - np.asarray(task.obj))) for w in wp]
         jd = int(np.argmin(d_obj_all))
-        if d_obj_all[jd] >= 0.16:
+        if d_obj_all[jd] >= task.grasp_r + task.max_step * 0.25:
             side = wp[jd] - np.asarray(task.obj)
             side = side / max(np.linalg.norm(side), 1e-9)
-            wp.insert(jd + 1, np.asarray(task.obj) + 0.12 * side)
+            wp.insert(jd + 1, np.asarray(task.obj)
+                      + 0.75 * (task.grasp_r + task.max_step * 0.25) * side)
         keys = [anchor_key(task, w, start, goal)[0] for w in wp]
         # 相邻重复 key 合并成锚点序列，并记录每个锚点首次出现的 wp 下标
         seq, first_idx = [keys[0]], [0]
@@ -216,28 +220,31 @@ class SkillGraph:
                 gap_pt = self._nearest_gap(task, p0)
                 if gap_pt is not None:
                     return gap_pt
-            off = (0.06, 0.13, 0.22)[min(clr_b, 2)] if need <= 0 else need
+            off = (task.gripper_r,
+                   2 * task.gripper_r + task.max_step * 0.125,
+                   3 * task.gripper_r + task.max_step * 0.5)[min(clr_b, 2)] \
+                if need <= 0 else need
             return from_chord(frame, x, side * off)
         return None
 
     @staticmethod
     def _nearest_gap(task: Task, p):
         """p 被挡时，找最近的可通行缺口：取离 p 最近的两个障碍，若其边缘间隙
-        足以过物体（>0.24）且两圆心连线上没有第三圆遮挡（隔圆伪缺口排除——
+        足以过物体（>2*物体半径+余量）且两圆心连线上没有第三圆遮挡（隔圆伪缺口排除——
         墙链上非相邻圆对的"间隙"中间隔着别的圆，实际封死），返回缺口中点。"""
-        from ..envs.grasp2d import Grasp2DEnv, seg_circle_hit
+        from ..envs.grasp2d import seg_circle_hit
         best, best_d = None, 1e9
         for i in range(len(task.obstacles)):
             for j in range(i + 1, len(task.obstacles)):
                 a = np.array(task.obstacles[i][:2]); b = np.array(task.obstacles[j][:2])
                 edge_gap = np.linalg.norm(b - a) - task.obstacles[i][2] - task.obstacles[j][2]
-                if edge_gap < 0.24:
+                if edge_gap < 2 * task.obj_r + task.max_step * 0.5:
                     continue
                 visible = True
                 for k, c in enumerate(task.obstacles):
                     if k in (i, j):
                         continue
-                    if seg_circle_hit(a, b, np.array(c[:2]), c[2] + Grasp2DEnv.OBJ_R):
+                    if seg_circle_hit(a, b, np.array(c[:2]), c[2] + task.obj_r):
                         visible = False
                         break
                 if not visible:
@@ -254,8 +261,8 @@ class SkillGraph:
         best = 0.0
         for (cx, cy, r) in task.obstacles:
             d = np.linalg.norm(p - np.array([cx, cy]))
-            if d < r + 0.05:
-                best = max(best, r + 0.08 - d)
+            if d < r + task.gripper_r - task.max_step * 0.125:
+                best = max(best, r + task.gripper_r + task.max_step * 0.25 - d)
         return best
 
     def _rewrite_blocked_segments(self, task: Task, wp, passes=2) -> np.ndarray:
@@ -334,7 +341,8 @@ class SkillGraph:
                     pv = task.goal
                 wp.append(pv)
             wp = [np.asarray(w, float) for w in wp]
-            arr = douglas_peucker(np.array(wp), eps=0.03) if len(wp) > 2 else np.array(wp)
+            arr = douglas_peucker(np.array(wp), eps=task.max_step * 0.375) \
+                if len(wp) > 2 else np.array(wp)
             arr = repair_waypoints(task, arr)
             arr = self._rewrite_blocked_segments(task, arr)  # 缺口重写必须在修复之后（权威）
             name = "graph:" + ">".join(["S"] + list(names))

@@ -24,7 +24,6 @@ from .candidates import Candidate, _seg_blocked
 
 W_SUCCESS, W_COST, W_RISK = 1.0, 0.35, 0.5
 COLLAPSE_EPS = 0.05     # max pred 低于此值 → 判定 WM 无区分度，启用几何安全回退
-OBJ_VISIT_R = 0.16      # 与 skill_graph 锚点邻域一致
 
 
 def path_safety(task: Task, wp) -> float:
@@ -40,7 +39,7 @@ def path_safety(task: Task, wp) -> float:
             L2 = float(d @ d)
             t = 0.0 if L2 < 1e-12 else float(np.clip(((c - p0) @ d) / L2, 0.0, 1.0))
             worst = min(worst, float(np.linalg.norm(p0 + t * d - c)) - r)
-    return worst - Grasp2DEnv.OBJ_R
+    return worst - task.obj_r
 
 
 def score_candidates(wm: WorldModelEnsemble, task: Task, cands: List[Candidate],
@@ -69,14 +68,15 @@ def score_candidates(wm: WorldModelEnsemble, task: Task, cands: List[Candidate],
     # 结构门：有合规候选在场时，不路过物体的候选出局
     obj = np.asarray(task.obj, float)
     visits = [float(np.min(np.linalg.norm(np.asarray(o["waypoints"], float) - obj, axis=1)))
-              < OBJ_VISIT_R for o in outs]
+              < task.grasp_r + task.max_step * 0.25 for o in outs]
     struct_pen = [0.0 if v else -1000.0 for v in visits]
 
     preds = [o["pred_success"] for o in outs]
     if max(preds) < COLLAPSE_EPS:
-        # WM 坍缩 → 几何安全回退（净空裕度截到 ±0.5m 当次序分，不翻转主序）
+        # WM 坍缩 → 几何安全回退（净空裕度按步长尺度归一后截到 ±0.5 当次序分，不翻转主序）
         for o, sp in zip(outs, struct_pen):
-            sv = float(np.clip(path_safety(task, o["waypoints"]), -0.5, 0.5))
+            sv = float(np.clip(path_safety(task, o["waypoints"])
+                               / (task.max_step / 0.08), -0.5, 0.5))
             o["score"] = (sp + (50.0 if o["n_blk"] == 0 else 0.0)
                           + 10.0 * sv - 5.0 * o["pred_cost"] / cmax)
         o_mode = "safety_fallback"

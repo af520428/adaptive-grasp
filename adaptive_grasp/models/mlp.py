@@ -54,8 +54,9 @@ class MLP:
         cache = (x, h1, h2, out)
         return out, cache
 
-    def loss_and_grads(self, x, y_reg, y_cls):
-        """y_reg: (N,n_reg) 目标；y_cls: (N,n_cls) 0/1。返回 loss 与参数梯度。"""
+    def loss_and_grads(self, x, y_reg, y_cls, w_cls=None):
+        """y_reg: (N,n_reg) 目标；y_cls: (N,n_cls) 0/1。返回 loss 与参数梯度。
+        w_cls: (N,n_cls) 可选逐样本分类权重（默认全 1，与历史行为逐位一致）。"""
         out, cache = self.forward(x)
         x, h1, h2 = cache[0], cache[1], cache[2]
         N = x.shape[0]
@@ -65,6 +66,8 @@ class MLP:
         err_reg = pred_reg - y_reg
         # sigmoid+BCE 的梯度恰好是 (sigmoid(z)-y)
         err_cls = pred_cls - y_cls
+        if w_cls is not None:
+            err_cls = err_cls * w_cls
         # 历史惯例：梯度未按头宽归一（与 loss 差常数因子，等效各头学习率加权）。
         # 所有已发表基线都在此惯例下训练——勿"修正"，否则全部基线静默漂移。
         # belief TTT 路径（belief_loss_and_grads）则与 loss 严格一致。
@@ -132,15 +135,59 @@ class MLP:
             new = getattr(self, k) - lr * mh / (np.sqrt(vh) + eps)
             setattr(self, k, np.clip(new, -clip, clip))
 
-    def train(self, x, y_reg, y_cls, epochs=200, batch=256, lr=1e-3, seed=0, verbose=False):
+    def train(self, x, y_reg, y_cls, epochs=200, batch=256, lr=1e-3, seed=0, verbose=False,
+              feat_dropout=0.0, drop_dims=None, drop_on_cls=None, pos_weight=None,
+              drop_all_rows=False, sample_cls_weight=None):
         rng = np.random.default_rng(seed)
         n = x.shape[0]
+        # pos_weight: (n_cls,) 各分类头正样本损失权重（None=全 1，历史行为）
+        # sample_cls_weight: (N,n_cls) 逐样本权重，优先于 pos_weight（用于
+        # 3D grasp 头触发门控：球外样本 grasp 维权重 0，只学球内可靠性）
+        w_full = None
+        if sample_cls_weight is not None:
+            w_full = sample_cls_weight
+        elif pos_weight is not None:
+            w_full = np.where(y_cls > 0.5, np.asarray(pos_weight)[None, :], 1.0)
         for ep in range(epochs):
             idx = rng.permutation(n)
             tot = 0.0
             for i in range(0, n, batch):
                 b = idx[i:i + batch]
-                loss, grads = self.loss_and_grads(x[b], y_reg[b], y_cls[b])
+                xb = x[b]
+                if feat_dropout > 0.0 and drop_dims is not None:
+                    # 特征重采样增广：把布局身份维（rel_goal/near）换成批内
+                    # 其他行的真实值，使其与标签无关。
+                    # 门控模式（sample_cls_weight 提供）：仅对 grasp 门控行
+                    # （球内未抓态）重采样，球外行保持干净 → 碰撞头不受损。
+                    # rel_obj 方向重采样保模长、供体限正样本（保距离边界）。
+                    if sample_cls_weight is not None:
+                        rows = sample_cls_weight[b, 0] > 0
+                    elif drop_all_rows:
+                        rows = ~((y_cls[b, 1] > 0.5) | (y_cls[b, 2] > 0.5))
+                    else:
+                        rows = np.ones(len(b), bool) if drop_on_cls is None \
+                            else y_cls[b, drop_on_cls] > 0.5
+                    pos = np.flatnonzero(y_cls[b, 0] > 0.5) if drop_on_cls is None \
+                        else np.flatnonzero(y_cls[b, drop_on_cls] > 0.5)
+                    if len(pos) > 1:
+                        xb = xb.copy()
+                        for d in drop_dims:
+                            hit = rows & (rng.random(len(b)) < feat_dropout)
+                            donors = rng.integers(0, len(b), hit.sum())
+                            xb[hit, d] = x[b[donors], d]
+                        if sample_cls_weight is None:
+                            hit = rows & (rng.random(len(b)) < feat_dropout)
+                            if hit.any():
+                                donors = pos[rng.integers(0, len(pos), hit.sum())]
+                                v = x[b[donors], :2]
+                                nv = np.linalg.norm(v, axis=1)
+                                cur = xb[hit, :2]
+                                nc = np.linalg.norm(cur, axis=1)
+                                ok = (nv > 1e-9) & (nc > 1e-9)
+                                new_v = v / np.maximum(nv, 1e-9)[:, None] * nc[:, None]
+                                xb[hit, :2] = np.where(ok[:, None], new_v, cur)
+                wb = None if w_full is None else w_full[b]
+                loss, grads = self.loss_and_grads(xb, y_reg[b], y_cls[b], w_cls=wb)
                 self.adam_step(grads, lr=lr)
                 tot += loss * len(b)
             if verbose and (ep + 1) % 50 == 0:

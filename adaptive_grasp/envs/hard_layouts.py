@@ -60,3 +60,62 @@ def wall_train_layouts(n=6, seed=21) -> list:
 def wall_test_layouts(n=6, seed=33) -> list:
     rng = np.random.default_rng(seed)
     return [_wall_task(rng, TEST_GAP, (0.45, 0.60)) for _ in range(n)]
+
+
+# ---------------------------------------------------------------- 3D 密封墙
+# 几何换算（占用膨胀 = max(obj_r,gripper_r)+max_step*0.625 = 0.0575）：
+#   TRAIN_GAP3=0.13 > 2*0.0575=0.115 → 栅格可通过（scratch 可解、经验可积累）
+#   TEST_GAP3=0.075 < 0.115 → 栅格不可通过；但 > 2*(obj_r+0.003)=0.048
+#     → 线段修复通道可通过，且 > 闭合夹爪外宽 ~0.054 → 物理可通过
+#   EDGE_GAP3=0.025 < 0.048 → 封边链栅格/线段均不可通过（且 > validate 的
+#     0.02 重叠余量）；立方体宽 0.03 > 0.025 → 物理也密封
+R3 = 0.035
+TRAIN_GAP3 = 0.13
+TEST_GAP3 = 0.075
+EDGE_GAP3 = 0.025
+
+
+def _wall3d_task(rng, gap: float, s_range) -> Task:
+    from .grasp3d import GEO3D, reachable
+    (lox, loy), (hix, hiy) = GEO3D["bounds"]
+    for _ in range(300):
+        obj = np.array([rng.uniform(-0.315, -0.27), rng.uniform(-0.19, -0.12)])
+        goal = np.array([rng.uniform(-0.085, -0.04), rng.uniform(-0.19, -0.12)])
+        start = np.array([rng.uniform(-0.33, -0.29), rng.uniform(-0.215, -0.145)])
+        if not all(reachable(p, margin=0.04) for p in (start, obj, goal)):
+            continue
+        chord = goal - obj
+        u = chord / np.linalg.norm(chord)
+        w = np.array([-u[1], u[0]])
+        W = obj + 0.5 * chord
+        s = rng.uniform(*s_range)
+        gc = W + s * w   # 缺口中心须在工作区内（留 0.03 边距）
+        if not (lox + 0.03 < gc[0] < hix - 0.03 and loy + 0.03 < gc[1] < hiy - 0.03):
+            continue
+        obs = []
+        for sgn in (+1.0, -1.0):
+            c = W + (s + sgn * (gap / 2 + R3)) * w
+            obs.append((float(c[0]), float(c[1]), R3))
+        r_prev, off_prev = R3, gap / 2 + R3
+        for r_cap in (0.038, 0.040, 0.046, 0.051):
+            off = off_prev + r_prev + EDGE_GAP3 + r_cap
+            for sgn in (+1.0, -1.0):
+                c = W + (s + sgn * off) * w
+                obs.append((float(c[0]), float(c[1]), r_cap))
+            r_prev, off_prev = r_cap, off
+            if (W + (s + off + r_cap) * w)[1] > 0.30 and (W + (s - off - r_cap) * w)[1] < -0.30:
+                break
+        t = Task(tuple(start), tuple(obj), tuple(goal), obs, **GEO3D)
+        if validate_task(t):
+            return t
+    raise RuntimeError("wall3d layout failed")
+
+
+def wall3d_train_layouts(n=4, seed=21) -> list:
+    rng = np.random.default_rng(seed)
+    return [_wall3d_task(rng, TRAIN_GAP3, (0.008, 0.045)) for _ in range(n)]
+
+
+def wall3d_test_layouts(n=4, seed=33) -> list:
+    rng = np.random.default_rng(seed)
+    return [_wall3d_task(rng, TEST_GAP3, (0.10, 0.16)) for _ in range(n)]

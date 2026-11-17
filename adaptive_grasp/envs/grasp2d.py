@@ -21,11 +21,23 @@ import numpy as np
 
 @dataclass
 class Task:
-    """一个具体任务实例：新颖起终点=改 start/goal，新颖环境=改 obstacles。"""
+    """一个具体任务实例：新颖起终点=改 start/goal，新颖环境=改 obstacles。
+
+    几何协议字段默认=2D 常量；3D 适配器（grasp3d）以米制覆写，
+    算法栈统一读 task 字段，两层共用同一套规划/执行/世界模型代码。
+    """
     start: Tuple[float, float]
     obj: Tuple[float, float]
     goal: Tuple[float, float]
     obstacles: List[Tuple[float, float, float]] = field(default_factory=list)
+    gripper_r: float = 0.06
+    obj_r: float = 0.10
+    grasp_r: float = 0.14
+    goal_r: float = 0.12
+    max_step: float = 0.08
+    obstacle_h: float = 0.16   # 仅 3D 层使用：障碍立柱高度（米）
+    rigid_carry: bool = False  # 3D 摩擦夹持=刚体随动（Δobj≡Δee）；2D 保持一阶滞后
+    bounds: Tuple[Tuple[float, float], Tuple[float, float]] = ((0.0, 0.0), (1.0, 1.0))
 
 
 @dataclass
@@ -76,17 +88,18 @@ def seg_circle_hit(p0, p1, c, r) -> bool:
 def validate_task(task: Task) -> bool:
     """任务合法性：起点/物体/目标及物体-障碍间不得重叠。"""
     pts = [("start", task.start), ("obj", task.obj), ("goal", task.goal)]
+    (lox, loy), (hix, hiy) = task.bounds
     for name, p in pts:
         p = np.asarray(p, float)
-        if not (0.0 <= p[0] <= 1.0 and 0.0 <= p[1] <= 1.0):
+        if not (lox <= p[0] <= hix and loy <= p[1] <= hiy):
             return False
         for (cx, cy, r) in task.obstacles:
-            rr = r + (Grasp2DEnv.OBJ_R if name == "obj" else Grasp2DEnv.GRIPPER_R) + 0.01
+            rr = r + (task.obj_r if name == "obj" else task.gripper_r) + 0.01
             if name != "obj" and np.linalg.norm(p - np.array([cx, cy])) < rr:
                 return False
     o = np.asarray(task.obj, float)
     for (cx, cy, r) in task.obstacles:
-        if np.linalg.norm(o - np.array([cx, cy])) < r + Grasp2DEnv.OBJ_R + 0.01:
+        if np.linalg.norm(o - np.array([cx, cy])) < r + task.obj_r + 0.01:
             return False
     # 障碍之间互不重叠
     for i in range(len(task.obstacles)):
@@ -114,12 +127,21 @@ class Grasp2DEnv:
         self.max_steps = max_steps
         self.grasp_base_p = grasp_base_p
         self.kicks = list(kicks or [])   # [(step, dx, dy)] 外部扰动（碰撞/人为踢动）
+        self._sync_geo()
         self.reset()
+
+    def _sync_geo(self):
+        self.GRIPPER_R = self.task.gripper_r
+        self.OBJ_R = self.task.obj_r
+        self.GRASP_R = self.task.grasp_r
+        self.GOAL_R = self.task.goal_r
+        self.MAX_STEP = self.task.max_step
 
     # ---------- 生命周期 ----------
     def reset(self, task: Optional[Task] = None):
         if task is not None:
             self.task = task
+            self._sync_geo()
         self.gripper = np.array(self.task.start, float)
         self.obj = np.array(self.task.obj, float)
         self.holding = False

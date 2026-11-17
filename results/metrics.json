@@ -149,8 +149,8 @@
       "a": 0.215,
       "b": 0.873
     },
-    "calibration_mae_raw": 0.3798751502162549,
-    "calibration_mae_calibrated": 0.29915382950741715,
+    "calibration_mae_raw": 0.37987515021625456,
+    "calibration_mae_calibrated": 0.2991538295074168,
     "mean_pairwise_rank_acc": 0.7024137931034482,
     "_top_succ": 224,
     "_oracle_succ": 232
@@ -291,7 +291,7 @@
     }
   },
   "meta": {
-    "wall_time_s": 156.7,
+    "wall_time_s": 81.1,
     "quick": false,
     "mc_per_candidate": 25,
     "seeds_per_cell": 5,

@@ -1,0 +1,300 @@
+{
+  "E1_selection": {
+    "rows": [
+      {
+        "task": 0,
+        "selected": "app:direct+trv:direct",
+        "pred_raw": 0.227,
+        "pred_cal": 0.648,
+        "true": 0.92,
+        "true_ci95": [
+          0.75,
+          0.978
+        ],
+        "oracle": 0.92,
+        "pairwise_acc": 1.0
+      },
+      {
+        "task": 1,
+        "selected": "app:direct+trv:R@0.27",
+        "pred_raw": 0.826,
+        "pred_cal": 0.77,
+        "true": 0.88,
+        "true_ci95": [
+          0.7,
+          0.958
+        ],
+        "oracle": 0.96,
+        "pairwise_acc": 0.6666666666666666
+      },
+      {
+        "task": 2,
+        "selected": "app:direct+trv:R@0.44",
+        "pred_raw": 0.0,
+        "pred_cal": 0.249,
+        "true": 0.0,
+        "true_ci95": [
+          0.0,
+          0.133
+        ],
+        "oracle": 0.0,
+        "pairwise_acc": null
+      },
+      {
+        "task": 3,
+        "selected": "app:direct+trv:R@0.36",
+        "pred_raw": 0.266,
+        "pred_cal": 0.658,
+        "true": 0.92,
+        "true_ci95": [
+          0.75,
+          0.978
+        ],
+        "oracle": 0.96,
+        "pairwise_acc": 0.6666666666666666
+      },
+      {
+        "task": 4,
+        "selected": "app:direct+trv:R@0.62",
+        "pred_raw": 0.053,
+        "pred_cal": 0.563,
+        "true": 0.88,
+        "true_ci95": [
+          0.7,
+          0.958
+        ],
+        "oracle": 0.88,
+        "pairwise_acc": 1.0
+      },
+      {
+        "task": 5,
+        "selected": "app:astar+trv:R@0.66",
+        "pred_raw": 0.352,
+        "pred_cal": 0.677,
+        "true": 0.88,
+        "true_ci95": [
+          0.7,
+          0.958
+        ],
+        "oracle": 0.88,
+        "pairwise_acc": 0.7241379310344828
+      },
+      {
+        "task": 6,
+        "selected": "app:L@0.38+trv:direct",
+        "pred_raw": 0.346,
+        "pred_cal": 0.676,
+        "true": 0.92,
+        "true_ci95": [
+          0.75,
+          0.978
+        ],
+        "oracle": 0.92,
+        "pairwise_acc": 1.0
+      },
+      {
+        "task": 7,
+        "selected": "app:astar+trv:direct",
+        "pred_raw": 0.418,
+        "pred_cal": 0.69,
+        "true": 0.8,
+        "true_ci95": [
+          0.609,
+          0.911
+        ],
+        "oracle": 0.92,
+        "pairwise_acc": 0.0
+      },
+      {
+        "task": 8,
+        "selected": "app:L@0.67+trv:direct",
+        "pred_raw": 0.185,
+        "pred_cal": 0.635,
+        "true": 0.96,
+        "true_ci95": [
+          0.805,
+          0.993
+        ],
+        "oracle": 1.0,
+        "pairwise_acc": 0.6666666666666666
+      },
+      {
+        "task": 9,
+        "selected": "app:astar+trv:astar",
+        "pred_raw": 0.205,
+        "pred_cal": 0.641,
+        "true": 0.92,
+        "true_ci95": [
+          0.75,
+          0.978
+        ],
+        "oracle": 0.92,
+        "pairwise_acc": 0.8
+      },
+      {
+        "task": 10,
+        "selected": "app:astar+trv:R@0.35",
+        "pred_raw": 0.038,
+        "pred_cal": 0.545,
+        "true": 0.88,
+        "true_ci95": [
+          0.7,
+          0.958
+        ],
+        "oracle": 0.92,
+        "pairwise_acc": 0.5
+      }
+    ],
+    "platt": {
+      "a": 0.215,
+      "b": 0.873
+    },
+    "calibration_mae_raw": 0.3798751502162549,
+    "calibration_mae_calibrated": 0.29915382950741715,
+    "mean_pairwise_rank_acc": 0.7024137931034482,
+    "_top_succ": 224,
+    "_oracle_succ": 232
+  },
+  "E2_adaptive": {
+    "adaptive": {
+      "ok": 27,
+      "n": 30,
+      "wp": 13.13,
+      "steps": 22.7,
+      "ins": 6.53,
+      "pru": 0.23,
+      "rep": 0.0,
+      "succ": 0.9,
+      "ci95": [
+        0.744,
+        0.965
+      ]
+    },
+    "fixed_sparse": {
+      "ok": 26,
+      "n": 30,
+      "wp": 6.83,
+      "steps": 20.77,
+      "ins": 0.0,
+      "pru": 0.0,
+      "rep": 0.0,
+      "succ": 0.8666666666666667,
+      "ci95": [
+        0.703,
+        0.947
+      ]
+    },
+    "fixed_dense": {
+      "ok": 17,
+      "n": 30,
+      "wp": 12.67,
+      "steps": 19.87,
+      "ins": 0.0,
+      "pru": 0.0,
+      "rep": 0.0,
+      "succ": 0.5666666666666667,
+      "ci95": [
+        0.392,
+        0.726
+      ]
+    }
+  },
+  "E3_transfer": {
+    "train_graph_stats": {
+      "graph": {
+        "nodes": 8,
+        "edges": 10,
+        "confirmed_edges": 10,
+        "good_edges": 10
+      },
+      "bank": 5
+    },
+    "modes": {
+      "novel_familiar/scratch": {
+        "succ": 0.8333333333333334,
+        "n": 30,
+        "ci95": [
+          0.664,
+          0.927
+        ],
+        "mean_steps": 22.3
+      },
+      "novel_familiar/fixed_bank": {
+        "succ": 0.8333333333333334,
+        "n": 30,
+        "ci95": [
+          0.664,
+          0.927
+        ],
+        "mean_steps": 22.3
+      },
+      "novel_familiar/frozen_graph": {
+        "succ": 0.8333333333333334,
+        "n": 30,
+        "ci95": [
+          0.664,
+          0.927
+        ],
+        "mean_steps": 21.9
+      },
+      "novel_familiar/evolve_graph": {
+        "succ": 0.8333333333333334,
+        "n": 30,
+        "ci95": [
+          0.664,
+          0.927
+        ],
+        "mean_steps": 21.9
+      },
+      "novel_unfamiliar/scratch": {
+        "succ": 0.9666666666666667,
+        "n": 30,
+        "ci95": [
+          0.833,
+          0.994
+        ],
+        "mean_steps": 31.0
+      },
+      "novel_unfamiliar/fixed_bank": {
+        "succ": 0.3333333333333333,
+        "n": 30,
+        "ci95": [
+          0.192,
+          0.512
+        ],
+        "mean_steps": 12.6
+      },
+      "novel_unfamiliar/frozen_graph": {
+        "succ": 0.3333333333333333,
+        "n": 30,
+        "ci95": [
+          0.192,
+          0.512
+        ],
+        "mean_steps": 11.5
+      },
+      "novel_unfamiliar/evolve_graph": {
+        "succ": 0.3333333333333333,
+        "n": 30,
+        "ci95": [
+          0.192,
+          0.512
+        ],
+        "mean_steps": 11.5
+      }
+    },
+    "final_graph_stats": {
+      "nodes": 8,
+      "edges": 10,
+      "confirmed_edges": 10,
+      "good_edges": 10
+    }
+  },
+  "meta": {
+    "wall_time_s": 156.7,
+    "quick": false,
+    "mc_per_candidate": 25,
+    "seeds_per_cell": 5,
+    "protocol": "25-rollout MC + Wilson95 + Platt calibration + fair bank"
+  }
+}

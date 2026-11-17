@@ -1,0 +1,93 @@
+{
+  "train_graph_stats": {
+    "graph": {
+      "nodes": 5,
+      "edges": 5,
+      "confirmed_edges": 5,
+      "good_edges": 5
+    },
+    "bank": 4
+  },
+  "modes": {
+    "novel_familiar/scratch": {
+      "succ": 0.0,
+      "n": 12,
+      "ci95": [
+        0.0,
+        0.243
+      ],
+      "mean_steps": 21.6
+    },
+    "novel_familiar/fixed_bank": {
+      "succ": 0.0,
+      "n": 12,
+      "ci95": [
+        0.0,
+        0.243
+      ],
+      "mean_steps": 8.8
+    },
+    "novel_familiar/frozen_graph": {
+      "succ": 0.0,
+      "n": 12,
+      "ci95": [
+        0.0,
+        0.243
+      ],
+      "mean_steps": 8.2
+    },
+    "novel_familiar/evolve_graph": {
+      "succ": 0.0,
+      "n": 12,
+      "ci95": [
+        0.0,
+        0.243
+      ],
+      "mean_steps": 8.2
+    },
+    "novel_unfamiliar/scratch": {
+      "succ": 0.0,
+      "n": 0,
+      "ci95": [
+        0.0,
+        0.0
+      ],
+      "mean_steps": 0.0
+    },
+    "novel_unfamiliar/fixed_bank": {
+      "succ": 0.0,
+      "n": 0,
+      "ci95": [
+        0.0,
+        0.0
+      ],
+      "mean_steps": 0.0
+    },
+    "novel_unfamiliar/frozen_graph": {
+      "succ": 0.0,
+      "n": 0,
+      "ci95": [
+        0.0,
+        0.0
+      ],
+      "mean_steps": 0.0
+    },
+    "novel_unfamiliar/evolve_graph": {
+      "succ": 0.0,
+      "n": 0,
+      "ci95": [
+        0.0,
+        0.0
+      ],
+      "mean_steps": 0.0
+    }
+  },
+  "final_graph_stats": {
+    "nodes": 5,
+    "edges": 5,
+    "confirmed_edges": 5,
+    "good_edges": 5
+  },
+  "layer": "mujoco3d_friction",
+  "wall_time_s": 43.1
+}
