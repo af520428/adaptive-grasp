@@ -229,7 +229,25 @@ E3b 0.70 [0.52,0.83] 不变、smoke 全过；旧 WM pickle 兼容加载。
   scratch 111ms、fixed_bank 388ms、frozen 446ms、evolve 479ms——图模式候选池
   （图查询+bank 重写+保底直连）全部过 WM 打分，反而更慢。不写进论文。
 
-## 两层仿真规划
+## 两层仿真（2D 快速消融层 + MuJoCo 3D 真实接触验证层）
 
 - **2D 快速层**（本仓库）：纯 numpy，演化类实验可跑数千 episode。
-- **MuJoCo 高保真层**：复用 `D:\Arvix\sandbox` 房间沙箱（6-DOF 臂 + cube/cylinder/ball，含 T2 抛物线顶点接球任务），其 M2 已有 S_direct/S_detour 骨架选择、风险门控执行和已训练世界模型（`sandbox/models/*.pt`）。待接入：`SandboxAdapter` 把技能图产出的路标点序列转成 EE 骨架（approach→grasp→lift→carry→place）执行，与 M2 固定骨架对比（运行环境：`D:\Arvix\.venv`，mujoco 3.12 + torch 2.13）。
+- **MuJoCo 3D 验证层**（已实现并验证，commit **1c93a65**）：`envs/grasp3d.py`
+  复用 2D `Task`/状态接口，把路标点序列经阻尼最小二乘 IK（`envs/ik3d.py`）转成
+  6-DOF 臂 EE 运动，**真实接触摩擦抓取**（双指接触确认 + 居中/偏心即时 abort，
+  非运动学吸附；weld 仅作对照）。物体随动用 `rigid_carry` 协议门控，共享代码旋钮
+  默认关闭 → 2D 逐位不变（≤1e-12）。numpy WM 在 3D 转移上重训（hidden=16 + grasp
+  可靠性门 + 球内填充 + 门控行特征重采样），留出配对执行校准门 **MAE 0.108、argmax 3/4**。
+  - **E2b-3D 踢扰动恢复（配对 n=160/组，物理一致初速 v=√(2μgd)，McNemar 精确）**：
+    自适应 **0.581** ci95[0.504,0.655] vs 固定 **0.512** ci95[0.436,0.589]，
+    独赢 **12:1**，**p=0.0034 显著** → 核心在线重规划主张在真实接触物理下成立。
+  - **E3b-3D 密封墙（诚实阴性）**：frozen/evolve 暂 0（2D 救 70%）。技能图模板
+    （子采样+DP 简化后仅 2–5 航点）精度不足穿 3D 窄隙；缺口物理可穿已单独验证
+    （沿通道正穿 4/4）。属模板/路径精度开放问题，非物理不可行。
+  - 复现：`PYTHONPATH=. python run_3d_train.py`（重采集+重训+校准，~30min）→
+    `run_e2b_3d.py --n-seeds 40` / `run_e3b_3d.py` / `run_3d_smoke.py --mode friction`。
+    结果：`results/metrics_wm3d.json`、`metrics_e2b_3d.json`、`metrics_e3b_3d.json`。
+  - 两处真实物理修复：① 抓取腕部 yaw 自由→指轴斜对轴对齐方块闭合挤角(eccentric)，
+    加 `yaw_lock` 对齐物体面；② 搬运期纯位置 IK 夹爪倾斜扫掠撞墙，锁定顶视+指轴。
+    obs 布局 12/12、墙训练 12/12。**教训：少量布局校准通过会掩盖系统性物理 bug，
+    须跨多样布局验证；改 3D 物理使缓存转移标签失效，必须重采集+重训+重校准。**
