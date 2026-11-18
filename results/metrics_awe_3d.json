@@ -1,0 +1,36 @@
+{
+  "layer": "mujoco3d_friction",
+  "baseline": "AWE (Shi et al. CoRL 2023, arXiv:2307.14326) dp_waypoint_selection pos_only, verbatim port",
+  "err_threshold": 0.01,
+  "awe_method": "dp",
+  "n_per_group": 160,
+  "n_tasks": 4,
+  "n_seeds_per_task": 40,
+  "protocol": "paired seeds+kicks; AWE static open-loop vs adaptive online; McNemar exact; Wilson95",
+  "adaptive": {
+    "succ": 0.581,
+    "ci95": [
+      0.504,
+      0.655
+    ],
+    "mean_steps": 56.0,
+    "mean_waypoints": 7.0
+  },
+  "awe_static": {
+    "succ": 0.506,
+    "ci95": [
+      0.43,
+      0.583
+    ],
+    "mean_steps": 49.2,
+    "mean_waypoints": 5.0
+  },
+  "paired": {
+    "b_adaptive_only": 14,
+    "c_awe_only": 2,
+    "mcnemar_p": 0.0042,
+    "significant_0.05": true
+  },
+  "adaptive_replan_rate_per_ep": 0.49,
+  "wall_time_s": 94.6
+}
